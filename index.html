@@ -1,0 +1,2452 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedNote Pro AI — Sistem Ringkasan &amp; Algoritma Klinis Kedokteran</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        clin: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                            950: '#042f2e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Cetak / Simpan PDF */
+        @media print {
+            body { background: #fff !important; color: #000 !important; font-size: 11pt; }
+            .no-print { display: none !important; }
+            .print-card {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+                margin-bottom: 14px !important;
+            }
+            .recall-blur { filter: none !important; opacity: 1 !important; user-select: auto !important; }
+            main { max-width: 100% !important; width: 100% !important; padding: 0 !important; }
+            .overflow-x-auto { overflow: visible !important; }
+        }
+
+        /* Active Recall Blur */
+        .recall-blur {
+            filter: blur(7px);
+            opacity: 0.4;
+            user-select: none;
+            transition: all 0.25s ease;
+        }
+        .recall-revealed {
+            filter: none;
+            opacity: 1;
+            user-select: auto;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-up { animation: fadeUp 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-teal-100 selection:text-teal-900">
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[10000] flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- TOP HEADER -->
+    <header class="bg-clin-950 text-white shadow-lg sticky top-0 z-30 no-print border-b border-teal-900/70">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 shrink-0">
+                <button type="button" id="mobile-menu-btn" onclick="window.toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl bg-clin-900 text-teal-200 hover:bg-clin-800 cursor-pointer" title="Menu Kasus &amp; Riwayat">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-teal-400 to-emerald-600 flex items-center justify-center shadow-inner text-white">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-white">MedNote Pro AI</span>
+                        <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-200 border border-teal-400/30">Clinical Edition</span>
+                    </div>
+                    <p class="text-[11px] text-teal-200/75 hidden md:block">Ringkasan 6 Pilar, Bagan Patofisiologi, Algoritma &amp; Kalkulator Pediatri</p>
+                </div>
+            </div>
+
+            <!-- Global Action Tools -->
+            <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-1">
+                <button type="button" id="header-apikey-btn" onclick="window.openApiModal()" class="px-3 py-2 rounded-xl bg-clin-900 hover:bg-clin-800 text-teal-100 border border-teal-600/80 font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs">
+                    <span>🔑 Pengaturan AI</span>
+                    <span id="apikey-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50">Server Publik Aktif</span>
+                </button>
+
+                <button type="button" id="header-calc-btn" onclick="window.scrollToPediatricCalculator()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="16" y1="18" x2="16" y2="18.01"/><line x1="12" y1="18" x2="12" y2="18.01"/><line x1="8" y1="18" x2="8" y2="18.01"/></svg>
+                    <span>Kalkulator Dosis Anak</span>
+                </button>
+
+                <button type="button" id="header-recall-btn" onclick="window.toggleGlobalRecall()" class="px-3 py-2 rounded-xl bg-clin-900 hover:bg-clin-800 text-teal-100 border border-teal-700/60 font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                    <svg id="header-recall-icon" class="w-4 h-4 text-teal-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    <span id="header-recall-text" class="hidden sm:inline">Mode Active Recall</span>
+                </button>
+
+                <button type="button" id="header-copy-btn" onclick="window.copyFullSummary()" class="px-3 py-2 rounded-xl bg-clin-900 hover:bg-clin-800 text-teal-100 border border-teal-700/60 font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Salin seluruh ringkasan">
+                    <svg class="w-4 h-4 text-teal-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="hidden md:inline">Salin</span>
+                </button>
+
+                <button type="button" id="header-print-btn" onclick="window.print()" class="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Cetak atau Simpan PDF">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                    <span class="hidden md:inline">Cetak / PDF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MOBILE SIDEBAR DRAWER -->
+    <div id="mobile-sidebar-drawer" style="display: none;" class="fixed inset-0 z-[9000] lg:hidden no-print flex">
+        <div onclick="window.toggleMobileSidebar()" class="fixed inset-0 bg-slate-950/60"></div>
+        <div class="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl p-4 flex flex-col gap-4 z-10 overflow-y-auto">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+                <span class="font-display font-bold text-slate-900 text-sm">Kasus &amp; Riwayat Pencarian</span>
+                <button type="button" onclick="window.toggleMobileSidebar()" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div>
+                <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Contoh Cepat</h4>
+                <div id="quick-cases-mobile" class="space-y-1.5"></div>
+            </div>
+            <div class="flex-1">
+                <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Riwayat Tersimpan</h4>
+                <div id="history-list-mobile" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTAINER -->
+    <div class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
+
+        <!-- LEFT SIDEBAR (Desktop) -->
+        <aside class="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 gap-5 no-print">
+            <!-- Contoh Kasus Klinis Cepat -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+                <div class="flex items-center gap-2 pb-2.5 mb-3 border-b border-slate-100">
+                    <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <h3 class="font-display font-bold text-slate-900 text-xs uppercase tracking-wider">Kasus Klinis Populer</h3>
+                </div>
+                <div class="space-y-1.5" id="quick-cases-desktop"></div>
+            </div>
+
+            <!-- Riwayat Pencarian -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex-1 flex flex-col max-h-[58vh]">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 text-teal-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        <h3 class="font-display font-bold text-slate-900 text-xs uppercase tracking-wider">Riwayat Tersimpan</h3>
+                    </div>
+                    <button type="button" id="clear-history-btn" onclick="window.clearHistory()" class="hidden text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Hapus</button>
+                </div>
+                <div id="history-list-desktop" class="space-y-2 overflow-y-auto pr-1 flex-1"></div>
+                <div id="history-empty-desktop" class="py-8 text-center">
+                    <svg class="w-7 h-7 text-slate-300 mx-auto mb-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <p class="text-xs text-slate-400">Riwayat pencarian penyakit akan otomatis tersimpan di sini.</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN WORKSPACE -->
+        <main class="flex-1 min-w-0 space-y-6">
+
+            <!-- SEARCH & CONFIGURATION BAR -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-4 sm:p-6 no-print">
+                <form id="disease-search-form" onsubmit="window.handleSearchSubmit(event)" class="space-y-4">
+                    <div class="flex flex-col md:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            </div>
+                            <input
+                                type="text"
+                                id="disease-query"
+                                placeholder="Masukkan nama penyakit (cth: Turner syndrome, Asma Bronkial, Preeklamsia, Status Epileptikus)..."
+                                class="w-full pl-11 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition text-sm font-medium"
+                                required
+                                autocomplete="off"
+                            >
+                            <button type="button" id="clear-query-btn" onclick="window.clearSearchInput()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                            </button>
+                        </div>
+                        <button type="submit" id="generate-btn" class="px-6 py-3 bg-clin-700 hover:bg-clin-800 active:bg-clin-900 text-white font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm whitespace-nowrap disabled:opacity-60 cursor-pointer">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+                            <span>Susun Materi AI</span>
+                        </button>
+                    </div>
+
+                    <!-- Quick-Pick Disease Chips -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Cepat:</span>
+                        <button type="button" onclick="window.triggerQuickCase('Demam Berdarah Dengue (DBD)')" class="px-2.5 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-clin-900 border border-teal-200 text-xs font-semibold transition cursor-pointer">Demam Berdarah Dengue</button>
+                        <button type="button" onclick="window.triggerQuickCase('Turner Syndrome')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-clin-900 border border-slate-200 text-xs font-semibold transition cursor-pointer">Turner Syndrome</button>
+                        <button type="button" onclick="window.triggerQuickCase('Status Epileptikus')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-clin-900 border border-slate-200 text-xs font-semibold transition cursor-pointer">Status Epileptikus</button>
+                        <button type="button" onclick="window.triggerQuickCase('Krisis Hipertensi')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-clin-900 border border-slate-200 text-xs font-semibold transition cursor-pointer">Krisis Hipertensi</button>
+                    </div>
+
+                    <!-- Filter Kedalaman & Fokus Populasi -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                        <!-- Kedalaman Materi -->
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Kedalaman:</span>
+                            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/60">
+                                <button type="button" id="depth-preklinik" onclick="window.setDepth('preklinik')" class="px-3 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                                    Ringkas Pre-Klinik
+                                </button>
+                                <button type="button" id="depth-klinik" onclick="window.setDepth('klinik')" class="px-3 py-1 rounded-lg text-xs font-semibold transition bg-white text-clin-800 shadow-xs cursor-pointer">
+                                    Lengkap Klinis / PPK &amp; Guideline
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Fokus Populasi -->
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Populasi:</span>
+                            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/60">
+                                <button type="button" id="pop-all" onclick="window.setPopulation('all')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-white text-clin-800 shadow-xs cursor-pointer">
+                                    Dewasa &amp; Anak
+                                </button>
+                                <button type="button" id="pop-adult" onclick="window.setPopulation('adult')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                                    Dewasa
+                                </button>
+                                <button type="button" id="pop-pediatric" onclick="window.setPopulation('pediatric')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                                    Anak / Pediatri
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <!-- LOADING OVERLAY CARD -->
+            <section id="loading-panel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-10 text-center">
+                <div class="relative w-16 h-16 mx-auto mb-4">
+                    <div class="absolute inset-0 rounded-full border-4 border-teal-100"></div>
+                    <div class="absolute inset-0 rounded-full border-4 border-teal-600 border-t-transparent animate-spin"></div>
+                    <div class="absolute inset-0 flex items-center justify-center text-teal-700">
+                        <svg class="w-6 h-6 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    </div>
+                </div>
+                <h3 id="loading-heading" class="font-display font-bold text-slate-900 text-lg">Menyusun Materi Klinis Terstruktur...</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto mt-1">
+                    Mengintegrasikan pedoman klinis terbaru, kaskade bagan patofisiologi, diagnosis banding, alur algoritma tatalaksana, dan regimen dosis obat dewasa &amp; anak.
+                </p>
+            </section>
+
+            <!-- ERROR CARD -->
+            <section id="error-panel" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center">
+                <div class="w-12 h-12 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                </div>
+                <h3 class="font-display font-bold text-rose-900 text-base">Gagal Memuat Materi dari Gemini AI</h3>
+                <p id="error-text" class="text-sm text-rose-700 mt-1 max-w-lg mx-auto">Terjadi gangguan jaringan. Silakan coba kembali.</p>
+                <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                    <button type="button" onclick="window.openApiModal()" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <span>🔑 Pengaturan API Key</span>
+                    </button>
+                    <button type="button" onclick="window.retrySearch()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
+                        Coba Ulang
+                    </button>
+                </div>
+            </section>
+
+            <!-- CONTENT DISPLAY AREA -->
+            <div id="content-area" class="space-y-6">
+
+                <!-- DISEASE TITLE BANNER & SECTION TABS -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+                    <div class="p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-clin-950 to-clin-900 text-white">
+                        <div class="flex flex-wrap items-center gap-2 mb-2">
+                            <span id="view-icd" class="px-2.5 py-0.5 rounded-lg bg-teal-500/20 text-teal-200 border border-teal-400/30 font-mono text-xs font-semibold">ICD-10: A91</span>
+                            <span id="view-specialty" class="px-2.5 py-0.5 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold">Ilmu Penyakit Dalam &amp; Pediatri</span>
+                            <span id="view-guideline" class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-400/30 text-xs font-semibold">Pedoman WHO &amp; PNPK Kemenkes / IDAI</span>
+                        </div>
+                        <h1 id="view-title" class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-white">Demam Berdarah Dengue (DBD)</h1>
+                        <p id="view-synonyms" class="text-xs sm:text-sm text-teal-100/80 mt-1">Sinonim: Dengue Hemorrhagic Fever (DHF), Demam Dengue</p>
+                    </div>
+
+                    <!-- Sticky Navigation Tabs (6 Pilar) -->
+                    <nav class="flex items-center gap-1 p-2 bg-slate-50 border-t border-slate-200/80 overflow-x-auto no-print" id="pillar-tabs">
+                        <button type="button" onclick="window.selectTab('all')" data-tab="all" class="tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-clin-700 text-white shadow-xs whitespace-nowrap transition cursor-pointer">
+                            Semua 6 Pilar
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-1')" data-tab="sec-1" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            1. Definisi &amp; Klasifikasi
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-2')" data-tab="sec-2" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            2. Etimologi &amp; Etiologi
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-3')" data-tab="sec-3" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            3. Faktor Risiko
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-4')" data-tab="sec-4" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            4. Patofisiologi + Bagan
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-5')" data-tab="sec-5" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            5. Diagnosis Banding
+                        </button>
+                        <button type="button" onclick="window.selectTab('sec-6')" data-tab="sec-6" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer">
+                            6. Tatalaksana, Algoritma &amp; Dosis
+                        </button>
+                    </nav>
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 1: DEFINISI & KLASIFIKASI                          -->
+                <!-- ========================================================= -->
+                <article id="sec-1" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">01</span>
+                            <h2 class="font-display font-bold text-base">Definisi &amp; Klasifikasi Klinis</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-1')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-1" class="p-5 sm:p-6 space-y-4">
+                        <p id="view-definition" class="text-slate-700 text-sm sm:text-base leading-relaxed"></p>
+                        <div class="p-4 rounded-xl bg-teal-50/60 border border-teal-200/70">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-clin-900 mb-2.5">
+                                Klasifikasi &amp; Derajat Keparahan
+                            </h3>
+                            <div id="view-classifications" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 2: ETIMOLOGI & ETIOLOGI                            -->
+                <!-- ========================================================= -->
+                <article id="sec-2" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">02</span>
+                            <h2 class="font-display font-bold text-base">Etimologi &amp; Etiologi</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-2')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-2" class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                            <div class="text-clin-900 font-bold text-xs uppercase tracking-wider mb-2">
+                                Etimologi (Asal-Usul Istilah)
+                            </div>
+                            <p id="view-etymology" class="text-sm text-slate-700 leading-relaxed"></p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-teal-50/40 border border-teal-200/70">
+                            <div class="text-clin-900 font-bold text-xs uppercase tracking-wider mb-2">
+                                Etiologi (Agen Penyebab)
+                            </div>
+                            <p id="view-etiology-summary" class="text-sm text-slate-700 leading-relaxed mb-2.5"></p>
+                            <ul id="view-etiology-list" class="space-y-1.5 text-sm text-slate-700"></ul>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 3: FAKTOR RISIKO                                   -->
+                <!-- ========================================================= -->
+                <article id="sec-3" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">03</span>
+                            <h2 class="font-display font-bold text-base">Faktor Risiko &amp; Pencetus</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-3')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-3" class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200/70">
+                            <div class="text-emerald-900 font-bold text-xs uppercase tracking-wider mb-2.5">
+                                Modifiable (Dapat Diubah)
+                            </div>
+                            <ul id="view-risk-mod" class="space-y-1.5 text-sm text-slate-700"></ul>
+                        </div>
+                        <div class="p-4 rounded-xl bg-amber-50/50 border border-amber-200/70">
+                            <div class="text-amber-900 font-bold text-xs uppercase tracking-wider mb-2.5">
+                                Non-Modifiable (Tetap)
+                            </div>
+                            <ul id="view-risk-nonmod" class="space-y-1.5 text-sm text-slate-700"></ul>
+                        </div>
+                        <div class="p-4 rounded-xl bg-rose-50/50 border border-rose-200/70">
+                            <div class="text-rose-900 font-bold text-xs uppercase tracking-wider mb-2.5">
+                                Pencetus (Triggers)
+                            </div>
+                            <ul id="view-risk-triggers" class="space-y-1.5 text-sm text-slate-700"></ul>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 4: PATOFISIOLOGI & PATOGENESIS + BAGAN SVG         -->
+                <!-- ========================================================= -->
+                <article id="sec-4" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">04</span>
+                            <h2 class="font-display font-bold text-base">Patofisiologi, Patogenesis &amp; Bagan Ilustrasi</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-4')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-4" class="p-5 sm:p-6 space-y-6">
+                        <!-- Ringkasan Konsep -->
+                        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                            <span class="text-xs font-bold uppercase tracking-wider text-clin-900 block mb-1">Konsep Inti Patofisiologi</span>
+                            <p id="view-patho-summary" class="text-sm text-slate-700 leading-relaxed"></p>
+                        </div>
+
+                        <!-- BAGAN ILUSTRASI PATOFISIOLOGI INTERAKTIF (SVG) -->
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                            <div class="px-4 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                <h3 class="font-display font-bold text-slate-900 text-sm">Bagan Kaskade Patofisiologi &amp; Patogenesis</h3>
+                                <div class="flex items-center flex-wrap gap-2 no-print">
+                                    <select id="diagram-stage-filter" onchange="window.renderPathoDiagram()" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                        <option value="all">Semua Tahap Kaskade</option>
+                                        <option value="etiology">Tahap 1: Etiologi / Pencetus</option>
+                                        <option value="pathogenesis">Tahap 2: Patogenesis Seluler</option>
+                                        <option value="pathophysiology">Tahap 3: Patofisiologi &amp; Hemodinamik</option>
+                                        <option value="clinical">Tahap 4: Manifestasi Klinis</option>
+                                    </select>
+                                    <button type="button" onclick="window.openDiagramFullscreen()" class="px-3 py-1.5 rounded-lg bg-clin-700 hover:bg-clin-800 text-white text-xs font-semibold transition cursor-pointer">
+                                        Perbesar Bagan
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Legenda Warna Kaskade -->
+                            <div class="px-4 py-2 bg-slate-100/80 border-b border-slate-200/70 flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-rose-500"></span>Etiologi / Pencetus</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500"></span>Patogenesis Seluler &amp; Biomolekuler</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-indigo-500"></span>Perubahan Patofisiologi &amp; Hemodinamik</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-teal-600"></span>Manifestasi Klinis &amp; Komplikasi</span>
+                            </div>
+
+                            <!-- SVG Container -->
+                            <div id="patho-svg-wrapper" class="p-4 overflow-x-auto flex justify-center bg-white"></div>
+                        </div>
+
+                        <!-- Uraian Kronologis Patogenesis -->
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Uraian Kronologis Langkah demi Langkah</h3>
+                            <div id="view-patho-steps" class="relative pl-6 border-l-2 border-teal-200 space-y-4"></div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 5: DIAGNOSIS BANDING (DIFFERENTIAL DIAGNOSIS)      -->
+                <!-- ========================================================= -->
+                <article id="sec-5" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">05</span>
+                            <h2 class="font-display font-bold text-base">Diagnosis Banding (Differential Diagnosis)</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-5')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-5" class="p-5 sm:p-6">
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 text-xs uppercase tracking-wider border-b border-slate-200">
+                                        <th class="p-3.5 font-bold w-1/5">Diagnosis Banding</th>
+                                        <th class="p-3.5 font-bold w-1/4">Persamaan Klinis</th>
+                                        <th class="p-3.5 font-bold w-[30%]">Pembeda Kunci (Anamnesis &amp; PF)</th>
+                                        <th class="p-3.5 font-bold w-1/4">Pemeriksaan Penunjang Pembeda</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="view-ddx-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- ========================================================= -->
+                <!-- BAGIAN 6: TATALAKSANA, ALUR ALGORITMA & KALKULATOR ANAK   -->
+                <!-- ========================================================= -->
+                <article id="sec-6" class="pillar-section bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden print-card animate-fade-up">
+                    <div class="px-5 py-3.5 bg-clin-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-teal-500/25 border border-teal-400/30 flex items-center justify-center font-display font-bold text-xs text-teal-200">06</span>
+                            <h2 class="font-display font-bold text-base">Tatalaksana Terkini, Alur Algoritma &amp; Kalkulator Dosis Anak</h2>
+                        </div>
+                        <button type="button" onclick="window.toggleSectionRecall('body-sec-6')" class="recall-peek-btn hidden no-print text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 cursor-pointer">
+                            <span>👁️ Intip</span>
+                        </button>
+                    </div>
+                    <div id="body-sec-6" class="p-5 sm:p-6 space-y-7">
+
+                        <!-- 6A. FITUR ALUR ALGORITMA TATALAKSANA VISUAL -->
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50/60 overflow-hidden">
+                            <div class="px-4 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                <h3 class="font-display font-bold text-slate-900 text-sm">Alur Algoritma Keputusan Klinis &amp; Tatalaksana</h3>
+                                <div class="flex items-center gap-2 no-print">
+                                    <button type="button" onclick="window.toggleAlgorithmVisibility()" id="toggle-algo-btn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                                        <span id="algo-toggle-text">Sembunyikan Alur</span>
+                                    </button>
+                                    <button type="button" onclick="window.openAlgorithmModal()" class="px-3 py-1.5 rounded-lg bg-clin-700 hover:bg-clin-800 text-white text-xs font-semibold transition cursor-pointer">
+                                        Perbesar Algoritma
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Legenda Kode Urgensi -->
+                            <div class="px-4 py-2 bg-slate-100/80 border-b border-slate-200/70 flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Ringan / Rawat Jalan / Stabil</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Sedang / Observasi Ketat / Lini Lanjutan</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>Gawat Darurat / Berat / Indikasi Rujukan</span>
+                            </div>
+
+                            <!-- Kontainer Flowchart Algoritma -->
+                            <div id="algorithm-flow-container" class="p-4 sm:p-5 space-y-4"></div>
+                        </div>
+
+                        <!-- 6B. TATALAKSANA NON-FARMAKOLOGI & SUPORTIF -->
+                        <div class="p-4 sm:p-5 rounded-2xl bg-teal-50/40 border border-teal-200/80">
+                            <h3 class="font-display font-bold text-clin-950 text-sm uppercase tracking-wider mb-3">
+                                Tatalaksana Non-Farmakologi, Suportif &amp; Monitoring
+                            </h3>
+                            <ul id="view-nonpharm-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-slate-700"></ul>
+                        </div>
+
+                        <!-- 6C. TABEL REGIMEN FARMAKOLOGI & DOSIS OBAT LENGKAP -->
+                        <div class="space-y-3">
+                            <div>
+                                <h3 class="font-display font-bold text-slate-900 text-base">
+                                    Regimen Farmakologi &amp; Dosis Obat Lengkap
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Klik tombol <strong>"Hitung Dosis Anak"</strong> pada obat untuk mengisi otomatis Kalkulator Dosis Anak di bawah tabel.</p>
+                            </div>
+
+                            <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+                                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                                    <thead>
+                                        <tr class="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
+                                            <th class="p-3.5 font-bold">Obat &amp; Golongan</th>
+                                            <th class="p-3.5 font-bold">Indikasi / Lini</th>
+                                            <th class="p-3.5 font-bold col-adult">Dosis Dewasa</th>
+                                            <th class="p-3.5 font-bold col-pediatric bg-amber-950/60 text-amber-200">Dosis Anak (Pediatri)</th>
+                                            <th class="p-3.5 font-bold">Rute, Frekuensi &amp; Maks</th>
+                                            <th class="p-3.5 font-bold">Sediaan</th>
+                                            <th class="p-3.5 font-bold text-center no-print col-pediatric">Aksi Pediatri</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="view-meds-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 6D. KALKULATOR DOSIS OBAT ANAK OTOMATIS (INLINE INTERAKTIF) -->
+                        <div id="pediatric-calculator-card" class="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50/70 via-white to-teal-50/40 p-5 sm:p-6 shadow-xs no-print">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-amber-200/80">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-bold text-[10px] uppercase tracking-wider">Pediatric Dosing Tool</span>
+                                        <h3 class="font-display font-extrabold text-slate-900 text-base sm:text-lg">Kalkulator Dosis Obat Anak Otomatis</h3>
+                                    </div>
+                                    <p class="text-xs text-slate-600 mt-0.5">Hitung dosis akurat berdasarkan berat badan (mg/kgBB), konversi volume mL / sendok takar / tablet, serta proteksi batas dosis maksimal.</p>
+                                </div>
+                                <button type="button" onclick="window.copyCalcInstruction()" class="px-3.5 py-2 rounded-xl bg-clin-700 hover:bg-clin-800 text-white text-xs font-semibold transition cursor-pointer">
+                                    Salin Instruksi Dosis
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                                <!-- Form Input Kalkulator -->
+                                <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pilih Obat dari Penyakit Ini (atau Ketik Manual)</label>
+                                        <div class="flex flex-col sm:flex-row gap-2">
+                                            <select id="calc-med-preset" onchange="window.onSelectMedPreset()" class="sm:w-1/2 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                                <option value="">-- Pilih Obat Terkait --</option>
+                                            </select>
+                                            <input type="text" id="calc-drug-name" value="Parasetamol (Acetaminophen)" oninput="window.calculatePediatricDose()" class="sm:w-1/2 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Nama obat...">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Berat Badan Anak (kg)</label>
+                                        <input type="number" id="calc-weight" value="15" min="0.5" max="120" step="0.1" oninput="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Estimasi Usia Anak (Bantu BB)</label>
+                                        <select id="calc-age-helper" onchange="window.applyEstimatedWeight()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                            <option value="">Input manual BB di samping</option>
+                                            <option value="3.5">Neonatus (≈ 3,5 kg)</option>
+                                            <option value="7">Bayi 6 bulan (≈ 7 kg)</option>
+                                            <option value="10">Anak 1 tahun (≈ 10 kg)</option>
+                                            <option value="14">Anak 3 tahun (≈ 14 kg)</option>
+                                            <option value="18">Anak 5 tahun (≈ 18 kg)</option>
+                                            <option value="25">Anak 8 tahun (≈ 25 kg)</option>
+                                            <option value="32">Anak 10 tahun (≈ 32 kg)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Dosis Min (mg/kgBB)</label>
+                                        <input type="number" id="calc-dose-min" value="10" min="0.01" step="0.01" oninput="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Dosis Maks (mg/kgBB)</label>
+                                        <input type="number" id="calc-dose-max" value="15" min="0.01" step="0.01" oninput="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Basis Dosis</label>
+                                        <select id="calc-basis" onchange="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                            <option value="per_dose">Per Kali Pemberian (mg/kg/kali)</option>
+                                            <option value="per_day">Per Hari Dibagi (mg/kg/hari)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Frekuensi Pemberian</label>
+                                        <select id="calc-freq" onchange="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                            <option value="1">1x sehari (tiap 24 jam)</option>
+                                            <option value="2">2x sehari (tiap 12 jam)</option>
+                                            <option value="3">3x sehari (tiap 8 jam)</option>
+                                            <option value="4" selected>4x sehari (tiap 6 jam)</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="sm:col-span-2 p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                                        <div class="flex flex-wrap items-center justify-between gap-1">
+                                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Konsentrasi Sediaan Obat</span>
+                                            <div class="flex flex-wrap gap-1">
+                                                <button type="button" onclick="window.setCalcConcentration(120, 5, 'mL')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Sirup 120mg/5mL</button>
+                                                <button type="button" onclick="window.setCalcConcentration(250, 5, 'mL')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Sirup 250mg/5mL</button>
+                                                <button type="button" onclick="window.setCalcConcentration(100, 1, 'Drops')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Drops 100mg/mL</button>
+                                                <button type="button" onclick="window.setCalcConcentration(500, 1, 'Tablet')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Tablet 500mg</button>
+                                            </div>
+                                        </div>
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] text-slate-500">Kandungan (mg)</label>
+                                                <input type="number" id="calc-conc-mg" value="120" min="0.1" step="0.1" oninput="window.calculatePediatricDose()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs font-bold">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] text-slate-500">Per Volume / Unit</label>
+                                                <input type="number" id="calc-conc-vol" value="5" min="0.1" step="0.1" oninput="window.calculatePediatricDose()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs font-bold">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] text-slate-500">Bentuk Sediaan</label>
+                                                <select id="calc-form-unit" onchange="window.calculatePediatricDose()" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold">
+                                                    <option value="mL">Sirup / Inj (mL)</option>
+                                                    <option value="Drops">Drops (mL / tetes)</option>
+                                                    <option value="Tablet">Tablet / Puyer</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Batas Maks / Kali (mg)</label>
+                                        <input type="number" id="calc-cap-single" value="500" min="1" step="1" oninput="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-xs font-semibold text-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Batas Maks / Hari (mg)</label>
+                                        <input type="number" id="calc-cap-daily" value="2000" min="1" step="1" oninput="window.calculatePediatricDose()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-xs font-semibold text-slate-800">
+                                    </div>
+                                </div>
+
+                                <!-- Hasil Perhitungan Dosis -->
+                                <div class="lg:col-span-5 flex flex-col justify-between rounded-2xl bg-clin-950 text-white p-5 shadow-md">
+                                    <div class="space-y-4">
+                                        <div class="flex items-center justify-between border-b border-teal-800 pb-2.5">
+                                            <span class="text-xs font-bold uppercase tracking-wider text-teal-300">Hasil Perhitungan Dosis</span>
+                                            <span id="calc-result-bb-tag" class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-mono font-bold text-xs">BB: 15 kg</span>
+                                        </div>
+
+                                        <div class="p-3.5 rounded-xl bg-clin-900/90 border border-teal-700/60">
+                                            <span class="text-[11px] text-teal-200 block">Dosis Sekali Pemberian (mg)</span>
+                                            <span id="calc-out-single-mg" class="font-mono font-extrabold text-xl sm:text-2xl text-white">150 – 225 mg</span>
+                                            <span id="calc-out-freq-label" class="text-xs text-teal-300 block mt-0.5">Diberikan 4x sehari (tiap 6 jam)</span>
+                                        </div>
+
+                                        <div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/40">
+                                            <span class="text-[11px] text-amber-200 block">Takaran Sediaan Diberikan</span>
+                                            <span id="calc-out-volume" class="font-mono font-extrabold text-xl sm:text-2xl text-amber-300">6.3 – 9.4 mL</span>
+                                            <span id="calc-out-spoon" class="text-xs text-amber-100/90 block mt-0.5">≈ 1.3 – 1.9 sendok takar (5 mL)</span>
+                                        </div>
+
+                                        <div class="flex items-center justify-between text-xs px-1 text-teal-200">
+                                            <span>Total Dosis Harian:</span>
+                                            <span id="calc-out-daily-mg" class="font-mono font-bold text-white">600 – 900 mg/hari</span>
+                                        </div>
+                                    </div>
+
+                                    <div id="calc-safety-warning" class="hidden mt-4 p-3 rounded-xl bg-rose-950/90 border border-rose-500/60 text-xs text-rose-200">
+                                        <strong>⚠️ Peringatan Batas Aman:</strong> <span id="calc-safety-text"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </article>
+
+                <!-- DISCLAIMER -->
+                <footer class="p-4 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-500">
+                    <strong>Disclaimer Klinis:</strong> MedNote Pro AI dirancang sebagai referensi cepat pembelajaran kedokteran dan pengambilan keputusan klinis. Selalu verifikasi dosis obat, fungsi ginjal/hati pasien, serta protokol PPK / PNPK / IDAI terbaru sebelum peresepan.
+                </footer>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: PENGATURAN SERVER / API KEY (#apiModal)                      -->
+    <!-- ===================================================================== -->
+    <div id="apiModal" style="display: none; z-index: 9999;" class="fixed inset-0 items-center justify-center p-4 no-print">
+        <div onclick="window.closeApiModal()" class="fixed inset-0 bg-slate-950/70"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden z-10 animate-fade-up">
+            <div class="px-6 py-4 bg-gradient-to-r from-clin-950 to-clin-800 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-teal-400/20 border border-teal-400/40 text-teal-200 flex items-center justify-center text-base">
+                        🔑
+                    </div>
+                    <div>
+                        <h3 class="font-display font-bold text-base">Pengaturan Koneksi Gemini AI</h3>
+                        <p id="api-modal-subtitle" class="text-xs text-teal-200">Mode Otomatis: Server Publik (/api/generate)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.closeApiModal()" class="p-1.5 rounded-lg text-teal-200 hover:text-white hover:bg-white/10 cursor-pointer">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 space-y-1 leading-relaxed">
+                    <p><strong>✅ Siap Pakai untuk Publik:</strong></p>
+                    <p class="text-slate-700">Secara bawaan, aplikasi ini langsung menggunakan kunci AI aman dari server Vercel (<code class="font-mono bg-white px-1 py-0.5 rounded border border-slate-200">/api/generate</code>). Anda <strong>tidak wajib</strong> mengisi kolom di bawah kecuali ingin memakai API Key pribadi Anda sendiri.</p>
+                </div>
+
+                <div>
+                    <label for="apikey-input" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                        API Key Pribadi (Opsional)
+                    </label>
+                    <div class="relative">
+                        <input
+                            type="password"
+                            id="apikey-input"
+                            placeholder="Kosongkan untuk memakai server publik, atau tempel AIzaSy..."
+                            class="w-full pl-3.5 pr-24 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                            autocomplete="off"
+                        >
+                        <button type="button" onclick="window.toggleApiKeyVisibility()" id="apikey-vis-btn" class="absolute inset-y-0 right-2.5 px-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">
+                            Tampilkan
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="apimodel-select" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                        Model Gemini AI (Dengan Fallback Otomatis)
+                    </label>
+                    <select
+                        id="apimodel-select"
+                        onchange="window.onApiModelChange()"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                        <option value="gemini-2.5-flash">gemini-2.5-flash (Stabil &amp; Cepat - Direkomendasikan)</option>
+                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                        <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                    </select>
+                </div>
+
+                <!-- Status Hasil Tes Koneksi -->
+                <div id="apikey-test-feedback" class="hidden p-3 rounded-xl text-xs font-medium border leading-relaxed"></div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="window.clearSavedApiKey()" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                        Gunakan Server Publik
+                    </button>
+
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="test-apikey-btn" onclick="window.testGeminiApiKey()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer">
+                            Tes Koneksi
+                        </button>
+                        <button type="button" onclick="window.saveApiKeyFromModal()" class="px-5 py-2 rounded-xl bg-clin-700 hover:bg-clin-800 text-white text-xs font-bold shadow-xs transition cursor-pointer">
+                            Simpan Pengaturan
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: PERBESAR BAGAN & ALGORITMA (#zoomModal)                      -->
+    <!-- ===================================================================== -->
+    <div id="zoomModal" style="display: none; z-index: 9999;" class="fixed inset-0 items-center justify-center p-4 no-print">
+        <div onclick="window.closeZoomModal()" class="fixed inset-0 bg-slate-950/75"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden z-10 animate-fade-up">
+            <div class="px-5 py-3.5 bg-clin-950 text-white flex items-center justify-between shrink-0">
+                <h3 id="zoom-modal-title" class="font-display font-bold text-sm sm:text-base">Tampilan Perbesar</h3>
+                <button type="button" onclick="window.closeZoomModal()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer">
+                    Tutup ✕
+                </button>
+            </div>
+            <div id="zoom-modal-body" class="p-5 overflow-auto flex-1 bg-slate-50"></div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. SAFE STORAGE HELPER
+        // =========================================================================
+        var memoryFallbackStore = {};
+        var safeStorage = {
+            getItem: function(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (e) {
+                    return Object.prototype.hasOwnProperty.call(memoryFallbackStore, key) ? memoryFallbackStore[key] : null;
+                }
+            },
+            setItem: function(key, val) {
+                memoryFallbackStore[key] = String(val);
+                try {
+                    window.localStorage.setItem(key, String(val));
+                } catch (e) {}
+            },
+            removeItem: function(key) {
+                delete memoryFallbackStore[key];
+                try {
+                    window.localStorage.removeItem(key);
+                } catch (e) {}
+            }
+        };
+
+        // =========================================================================
+        // 2. KONFIGURASI API & DATA STUDI KASUS BAWAAN (DEMAM BERDARAH DENGUE)
+        // =========================================================================
+        var API_KEY_STORAGE = "mednote_gemini_api_key_v1";
+        var API_MODEL_STORAGE = "mednote_gemini_api_model_v1";
+        var DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+        var MODEL_FALLBACK_CHAIN = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
+        var HISTORY_STORAGE_KEY = "mednote_pro_ai_history_v3";
+
+        var QUICK_CASES = [
+            "Demam Berdarah Dengue (DBD)",
+            "Turner Syndrome",
+            "Status Epileptikus",
+            "Krisis Hipertensi",
+            "Pneumonia Komunitas (CAP)",
+            "Ketoasidosis Diabetikum (KAD)"
+        ];
+
+        var DEFAULT_DBD_DATA = {
+            diseaseName: "Demam Berdarah Dengue (DBD)",
+            synonyms: "Dengue Hemorrhagic Fever (DHF), Infeksi Dengue Dengan Tanda Bahaya / Berat",
+            icd10: "A91 (Dengue Hemorrhagic Fever)",
+            specialty: "Ilmu Penyakit Dalam & Ilmu Kesehatan Anak",
+            guidelineRef: "Pedoman WHO Dengue & PNPK Kemenkes RI / IDAI",
+            definition: "Penyakit infeksi virus akut yang disebabkan oleh virus Dengue (DENV-1 hingga DENV-4) yang ditularkan melalui gigitan nyamuk Aedes aegypti atau Aedes albopictus. Ditandai dengan demam tinggi mendadak 2–7 hari, manifestasi perdarahan, trombositopenia (<100.000/µL), dan bukti kebocoran plasma (plasma leakage) berupa hemokonsentrasi (peningkatan hematokrit ≥20%), efusi pleura, asites, atau hipoalbuminemia.",
+            classifications: [
+                {
+                    grade: "DBD Derajat I",
+                    criteria: "Demam disertai gejala konstitusional non-spesifik; satu-satunya manifestasi perdarahan adalah uji torniket (Rumple-Leede) positif + bukti kebocoran plasma (hemokonsentrasi)."
+                },
+                {
+                    grade: "DBD Derajat II",
+                    criteria: "Kriteria Derajat I disertai perdarahan spontan pada kulit (petekie, ekimosis) atau mukosa (epistaksis, perdarahan gusi, hematemesis/melena)."
+                },
+                {
+                    grade: "DBD Derajat III (DSS)",
+                    criteria: "Sindrom Syok Dengue (DSS): Kegagalan sirkulasi ditandai nadi cepat dan lemah, tekanan nadi menyempit (≤20 mmHg) atau hipotensi sesuai usia, kulit dingin lembap, dan gelisah."
+                },
+                {
+                    grade: "DBD Derajat IV (Profound DSS)",
+                    criteria: "Syok berat (profound shock) dengan tekanan darah dan denyut nadi tidak teraba; risiko tinggi perdarahan masif, asidosis metabolik, dan gagal multi-organ."
+                }
+            ],
+            etymology: "Kata 'Dengue' berasal dari frasa bahasa Swahili 'Ka-dinga pepo' yang berarti 'kejang mendadak akibat roh jahat', kemudian diserap ke bahasa Spanyol menjadi 'dengue' (menggambarkan gaya berjalan kaku penderita akibat nyeri tulang/sendi hebat atau breakbone fever).",
+            etiologySummary: "Disebabkan oleh virus Dengue (famili Flaviviridae, genus Flavivirus), virus RNA rantai tunggal beramplop dengan 4 serotipe antigenik berbeda:",
+            etiologyPoints: [
+                "DENV-1, DENV-2, DENV-3, dan DENV-4 (DENV-2 dan DENV-3 paling sering berkaitan dengan manifestasi berat).",
+                "Vektor utama: Nyamuk betina Aedes aegypti (menggigit siang hari) dan vektor sekunder Aedes albopictus.",
+                "Infeksi primer memberi imunitas seumur hidup terhadap serotipe homolog, namun hanya perlindungan singkat terhadap serotipe heterolog."
+            ],
+            riskFactorsModifiable: [
+                "Genangan air bersih di dalam/sekitar rumah (bak mandi, vas bunga, ban bekas) sebagai tempat perindukan larva Aedes.",
+                "Kepadatan hunian tinggi dan kurangnya penggunaan kelambu, kasa nyamuk, atau repelen.",
+                "Keterlambatan deteksi tanda bahaya (warning signs) dan rehidrasi awal saat fase kritis."
+            ],
+            riskFactorsNonModifiable: [
+                "Infeksi sekunder heterolog (riwayat infeksi Dengue sebelumnya dengan serotipe berbeda).",
+                "Usia anak-anak dan dewasa muda di daerah hiperendemis.",
+                "Komorbiditas kronis (obesitas, diabetes melitus, penyakit jantung bawaan, kehamilan)."
+            ],
+            riskTriggers: [
+                "Musim hujan yang meningkatkan kepadatan populasi vektor nyamuk Aedes.",
+                "Penggunaan obat OAINS (ibuprofen, asam mefenamat) atau aspirin yang memicu perdarahan saluran cerna dan disfungsi trombosit."
+            ],
+            pathophysiologyOverview: "Patogenesis utama DBD adalah peningkatan permeabilitas vaskular akut sementara tanpa kerusakan struktural endotel permanen, yang dipicu oleh badai sitokin dan aktivasi komplemen akibat fenomena Antibody-Dependent Enhancement (ADE) pada infeksi sekunder.",
+            pathophysiologyDiagram: {
+                nodes: [
+                    { id: "n1", stage: "etiology", title: "Inokulasi Virus DENV (Serotipe Heterolog)", detail: "Gigitan nyamuk Aedes aegypti memasukkan virus ke dermis & sel dendritik." },
+                    { id: "n2", stage: "pathogenesis", title: "Antibody-Dependent Enhancement (ADE)", detail: "Antibodi non-netralisasi memfasilitasi masuknya virus ke monosit/makrofag via reseptor Fcγ." },
+                    { id: "n3", stage: "pathogenesis", title: "Badai Sitokin & Aktivasi Komplemen", detail: "Pelepasan masif TNF-α, IL-6, IFN-γ, VEGF, dan anafilatoksin C3a/C5a." },
+                    { id: "n4", stage: "pathophysiology", title: "Disfungsi Glikokaliks & Kebocoran Plasma", detail: "Peningkatan permeabilitas kapiler → ekstravasasi cairan intravaskular ke ruang interstisial." },
+                    { id: "n5", stage: "pathophysiology", title: "Destruksi & Supresi Trombosit", detail: "Autoantibodi anti-trombosit + supresi megakariosit sumsum tulang → trombositopenia." },
+                    { id: "n6", stage: "clinical", title: "Hemokonsentrasi, Efusi & Syok (DSS)", detail: "Hematokrit naik ≥20%, efusi pleura, asites, hipovolemia hingga syok hipovolemik." },
+                    { id: "n7", stage: "clinical", title: "Manifestasi Perdarahan & Koagulopati", detail: "Petekie, epistaksis, perdarahan mukosa hingga DIC pada syok berkepanjangan." }
+                ],
+                edges: [
+                    { from: "n1", to: "n2", label: "Opsonisasi antibodi heterolog" },
+                    { from: "n2", to: "n3", label: "Replikasi viral masif" },
+                    { from: "n3", to: "n4", label: "Degradasi glikokaliks endotel" },
+                    { from: "n3", to: "n5", label: "Aktivasi imun & konsumsi" },
+                    { from: "n4", to: "n6", label: "Hipovolemia intravaskular" },
+                    { from: "n5", to: "n7", label: "Gangguan hemostasis primer" }
+                ]
+            },
+            pathogenesisSteps: [
+                {
+                    stepTitle: "Fase 1: Inokulasi & Viremia Awal (Hari 1–3 / Fase Demam)",
+                    description: "Virus Dengue menginfeksi sel Langerhans kulit lalu menyebar ke kelenjar getah bening regional dan sirkulasi sistemik, memicu demam tinggi mendadak (39–40°C), nyeri kepala retro-orbital, dan mialgia."
+                },
+                {
+                    stepTitle: "Fase 2: Amplifikasi Imun & Badai Sitokin",
+                    description: "Pada infeksi sekunder dengan serotipe berbeda, antibodi IgG yang ada membentuk kompleks virus-antibodi (ADE) yang meningkatkan infeksi monosit serta mengaktifkan sel T memori dan sistem komplemen."
+                },
+                {
+                    stepTitle: "Fase 3: Kebocoran Plasma & Trombositopenia (Hari 3–6 / Fase Kritis)",
+                    description: "Mediator vasoaktif (TNF-α, VEGF, bradikinin) meningkatkan permeabilitas kapiler selama 24–48 jam saat suhu mulai turun (defervescence). Plasma merembes ke rongga pleura/peritoneum, memicu hemokonsentrasi dan risiko DSS."
+                },
+                {
+                    stepTitle: "Fase 4: Reabsorpsi Cairan (Hari 6–8 / Fase Pemulihan)",
+                    description: "Permeabilitas vaskular kembali normal dan cairan ekstravaskular direabsorpsi ke intravaskular. Hematokrit turun/stabil, trombosit mulai meningkat, dan nafsu makan membaik."
+                }
+            ],
+            differentialDiagnosis: [
+                {
+                    disease: "Demam Tifoid",
+                    similarities: "Demam tinggi akut, nyeri kepala, mual, muntah, anoreksia, dan kadang leukopenia.",
+                    keyDifferentiators: "Demam step-ladder (naik bertahap, lebih tinggi sore/malam), lidah kotor dengan tepi hiperemis, bradikardia relatif, konstipasi/diare; tidak ada hemokonsentrasi.",
+                    diagnosticTests: "Kultur darah (minggu 1), Tubex TF (IgM S. typhi), Widal; NS1 Dengue negatif."
+                },
+                {
+                    disease: "Chikungunya",
+                    similarities: "Demam mendadak, ruam makulopapular, vektor Aedes yang sama, leukopenia ringan.",
+                    keyDifferentiators: "Artralgia/poliartritis simetris berat yang melumpuhkan (sendi kecil tangan/kaki); sangat jarang terjadi kebocoran plasma, trombositopenia berat, atau syok.",
+                    diagnosticTests: "RT-PCR Chikungunya atau IgM anti-Chikungunya; hematokrit stabil."
+                },
+                {
+                    disease: "Leptospirosis",
+                    similarities: "Demam akut, mialgia hebat, ikterus ringan, trombositopenia, perdarahan konjungtiva.",
+                    keyDifferentiators: "Riwayat kontak air banjir/tikus, nyeri tekan otot gastroknemius (betis) khas, suffusion konjungtiva tanpa eksudat purulen.",
+                    diagnosticTests: "MAT (Microscopic Agglutination Test), IgM Leptospira, leukositosis neutrofilia, ureum/kreatinin meningkat."
+                },
+                {
+                    disease: "Malaria",
+                    similarities: "Demam tinggi, menggigil, nyeri kepala, trombositopenia, hepatosplenomegali.",
+                    keyDifferentiators: "Riwayat bepergian ke daerah endemis malaria, demam periodik (trias malaria: dingin, panas, berkeringat), anemia hemolitik.",
+                    diagnosticTests: "Sediaan apus darah tepi tebal & tipis (plasmodium positif), RDT Malaria."
+                }
+            ],
+            managementAlgorithm: [
+                {
+                    stepOrder: 1,
+                    phase: "Langkah 1: Penilaian Awal & Klasifikasi Klinis",
+                    urgency: "warning",
+                    condition: "Demam akut 2–7 hari + ≥2 gejala (mual/muntah, ruam, nyeri badan, torniket +, leukopenia) atau NS1/IgM +",
+                    action: "Evaluasi Tanda Bahaya (Warning Signs): Nyeri perut hebat, muntah persisten, akumulasi cairan klinis, perdarahan mukosa, letargi/gelisah, hepatomegali >2 cm, peningkatan Ht disertai penurunan cepat trombosit.",
+                    branchYes: "Ada Tanda Bahaya / Syok → Lanjut Langkah 3 atau 4 (Rawat Inap / Resusitasi)",
+                    branchNo: "Tanpa Tanda Bahaya & Mampu Minum → Lanjut Langkah 2 (Rawat Jalan)"
+                },
+                {
+                    stepOrder: 2,
+                    phase: "Langkah 2: Grup A — Rawat Jalan (Tanpa Tanda Bahaya)",
+                    urgency: "safe",
+                    condition: "Hemodinamik stabil, asupan oral adekuat, diuresis baik (tiap 4–6 jam), tidak ada komorbid risiko tinggi",
+                    action: "Rehidrasi oral adekuat (oralit, jus buah, susu; hindari air putih saja), antipiretik Parasetamol (HINDARI Aspirin/OAINS), edukasi keluarga kenali tanda bahaya, kontrol darah lengkap tiap 24 jam.",
+                    branchYes: "Muncul tanda bahaya saat kontrol → Segera rujuk ke Langkah 3",
+                    branchNo: "Demam reda tanpa kebocoran plasma → Lanjut fase pemulihan"
+                },
+                {
+                    stepOrder: 3,
+                    phase: "Langkah 3: Grup B — Rawat Inap (DBD Dengan Tanda Bahaya)",
+                    urgency: "warning",
+                    condition: "Terdapat Warning Signs atau peningkatan hematokrit bermakna tanpa syok",
+                    action: "Periksa Ht basal sebelum infus. Berikan kristaloid isotonik (RL atau NaCl 0,9%) bertahap: 5–7 mL/kgBB/jam selama 1–2 jam → turunkan 3–5 mL/kgBB/jam selama 2–4 jam → 2–3 mL/kgBB/jam sesuai respons klinis, Ht, dan target diuresis ≥0,5–1 mL/kgBB/jam.",
+                    branchYes: "Membaik (Ht stabil, nafsu makan kembali) → Turunkan cairan bertahap & stop dalam 24–48 jam",
+                    branchNo: "Ht tetap naik / nadi cepat / tekanan nadi ≤20 mmHg → Masuk Langkah 4 (Tatalaksana Syok)"
+                },
+                {
+                    stepOrder: 4,
+                    phase: "Langkah 4: Grup C — Gawat Darurat (Sindrom Syok Dengue / DSS)",
+                    urgency: "critical",
+                    condition: "Syok Terkompensasi (Tekanan nadi ≤20 mmHg) atau Syok Dekompensasi / Profound Shock",
+                    action: "Oksigen 2–4 L/menit. Syok terkompensasi: Kristaloid isotonik 10–20 mL/kgBB bolus dalam 1 jam (atau 15–30 menit pada syok berat). Evaluasi Ht pasca-resusitasi: jika Ht masih tinggi pertimbangkan koloid; jika Ht turun drastis curigai perdarahan tersembunyi (siapkan transfusi PRC/WB).",
+                    branchYes: "Sirkulasi pulih → Turunkan infus bertahap (10 → 7 → 5 → 3 mL/kgBB/jam)",
+                    branchNo: "Syok refrakter / perdarahan masif / gagal organ → Rawat ICU / PICU & Rujuk Spesialis"
+                }
+            ],
+            nonPharmacological: [
+                "Terapi cairan merupakan pilar utama tatalaksana DBD karena tidak ada antivirus spesifik untuk virus Dengue.",
+                "Pantau tanda vital, perfusi perifer (CRT <2 detik), dan diuresis (target anak: 1–2 mL/kgBB/jam; dewasa: 0,5–1 mL/kgBB/jam).",
+                "Pemeriksaan Hematokrit (Ht) serial tiap 4–6 jam pada fase kritis untuk memandu titrasi kecepatan infus.",
+                "Kontraindikasi mutlak penggunaan Aspirin, Ibuprofen, Asam Mefenamat, maupun injeksi intramuskular karena risiko perdarahan berat.",
+                "Tirah baring selama fase demam dan kritis; gunakan kelambu untuk mencegah penularan ke nyamuk lain."
+            ],
+            medications: [
+                {
+                    name: "Parasetamol (Acetaminophen)",
+                    drugClass: "Analgesik - Antipiretik",
+                    indication: "Lini 1 Penurun Demam & Nyeri (T ≥38,5°C)",
+                    adultDoseText: "500–1.000 mg per kali pemberian",
+                    pediatricDoseText: "10–15 mg/kgBB/kali pemberian",
+                    routeFreqMax: "Oral / IV; tiap 6 jam (maks. 4x/hari); Maks dewasa 4.000 mg/hari, anak 60 mg/kg/hari",
+                    formulation: "Tab 500 mg; Sirup 120 mg/5 mL; Drops 100 mg/mL; Infus 10 mg/mL",
+                    pediatric_dose_mg_per_kg_min: 10,
+                    pediatric_dose_mg_per_kg_max: 15,
+                    dose_basis: "per_dose",
+                    frequency_per_day: 4,
+                    max_single_dose_mg: 500,
+                    max_daily_dose_mg: 2000,
+                    common_concentration_mg: 120,
+                    common_concentration_ml: 5,
+                    form_unit: "mL"
+                },
+                {
+                    name: "Ringer Laktat (RL) / NaCl 0,9%",
+                    drugClass: "Cairan Kristaloid Isotonik",
+                    indication: "Lini 1 Terapi Cairan DBD (Fase Kritis & Resusitasi Syok)",
+                    adultDoseText: "Maintenance: 1,5–3 mL/kgBB/jam; Resusitasi syok: 10–20 mL/kgBB dalam 30–60 menit",
+                    pediatricDoseText: "Titrasi: 5–7 mL/kg/jam (1–2 jam) → 3–5 mL/kg/jam; Syok: 10–20 mL/kg bolus",
+                    routeFreqMax: "IV Infus; titrasi ketat tiap 1–4 jam sesuai Ht & diuresis",
+                    formulation: "Infus 500 mL",
+                    pediatric_dose_mg_per_kg_min: 10,
+                    pediatric_dose_mg_per_kg_max: 20,
+                    dose_basis: "per_dose",
+                    frequency_per_day: 1,
+                    max_single_dose_mg: 1000,
+                    max_daily_dose_mg: 3000,
+                    common_concentration_mg: 1,
+                    common_concentration_ml: 1,
+                    form_unit: "mL"
+                },
+                {
+                    name: "Gelofusine / Dekstran 40 / HES",
+                    drugClass: "Cairan Koloid",
+                    indication: "Lini 2 Resusitasi DSS (syok menetap setelah bolus kristaloid & Ht tetap tinggi)",
+                    adultDoseText: "10–20 mL/kgBB dalam 30–60 menit",
+                    pediatricDoseText: "10–20 mL/kgBB dalam 30–60 menit",
+                    routeFreqMax: "IV Infus; maksimal 20–30 mL/kgBB/24 jam",
+                    formulation: "Infus 500 mL",
+                    pediatric_dose_mg_per_kg_min: 10,
+                    pediatric_dose_mg_per_kg_max: 20,
+                    dose_basis: "per_dose",
+                    frequency_per_day: 1,
+                    max_single_dose_mg: 1000,
+                    max_daily_dose_mg: 1500,
+                    common_concentration_mg: 1,
+                    common_concentration_ml: 1,
+                    form_unit: "mL"
+                },
+                {
+                    name: "Ondansetron",
+                    drugClass: "Antiemetik (Antagonis 5-HT3)",
+                    indication: "Terapi Mual & Muntah Persisten (agar rehidrasi oral berhasil)",
+                    adultDoseText: "4–8 mg per kali pemberian",
+                    pediatricDoseText: "0,1–0,15 mg/kgBB/kali pemberian (maks. 4 mg/kali)",
+                    routeFreqMax: "Oral / IV lambat; tiap 8–12 jam; Maks 8 mg/kali",
+                    formulation: "Tab 4 mg, 8 mg; Sirup 4 mg/5 mL; Inj 4 mg/2 mL",
+                    pediatric_dose_mg_per_kg_min: 0.1,
+                    pediatric_dose_mg_per_kg_max: 0.15,
+                    dose_basis: "per_dose",
+                    frequency_per_day: 3,
+                    max_single_dose_mg: 4,
+                    max_daily_dose_mg: 12,
+                    common_concentration_mg: 4,
+                    common_concentration_ml: 5,
+                    form_unit: "mL"
+                }
+            ]
+        };
+
+        // =========================================================================
+        // 3. STATE APLIKASI
+        // =========================================================================
+        var currentData = DEFAULT_DBD_DATA;
+        var currentDepth = "klinik";
+        var currentPopulation = "all";
+        var isRecallActive = false;
+        var isAlgoVisible = true;
+        var lastQuery = "Demam Berdarah Dengue (DBD)";
+        var historyList = [];
+
+        // =========================================================================
+        // 4. API KEY & SERVERLESS PROXY HELPERS
+        // =========================================================================
+        window.sanitizeApiKey = function(raw) {
+            if (!raw) return "";
+            return String(raw).trim().replace(/^["']+|["']+$/g, "").trim();
+        };
+
+        window.getActiveApiKey = function() {
+            return window.sanitizeApiKey(safeStorage.getItem(API_KEY_STORAGE));
+        };
+
+        window.getActiveGeminiModel = function() {
+            var storedModel = safeStorage.getItem(API_MODEL_STORAGE);
+            if (storedModel && MODEL_FALLBACK_CHAIN.indexOf(storedModel) !== -1) {
+                return storedModel;
+            }
+            return DEFAULT_GEMINI_MODEL;
+        };
+
+        window.getOrderedFallbackModels = function() {
+            var primary = window.getActiveGeminiModel();
+            var list = [primary];
+            MODEL_FALLBACK_CHAIN.forEach(function(m) {
+                if (list.indexOf(m) === -1) list.push(m);
+            });
+            return list;
+        };
+
+        window.onApiModelChange = function() {
+            var sel = document.getElementById("apimodel-select");
+            var chosen = sel ? sel.value : DEFAULT_GEMINI_MODEL;
+            safeStorage.setItem(API_MODEL_STORAGE, chosen);
+            window.updateApiKeyStatusBadge();
+        };
+
+        window.updateApiKeyStatusBadge = function() {
+            var badge = document.getElementById("apikey-status-badge");
+            var sub = document.getElementById("api-modal-subtitle");
+            if (!badge) return;
+            var key = window.getActiveApiKey();
+            var activeModel = window.getActiveGeminiModel();
+            if (key) {
+                badge.textContent = "Kunci Pribadi (" + activeModel + ")";
+                badge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/50";
+                if (sub) sub.textContent = "Mode Kunci Pribadi — Model: " + activeModel;
+            } else {
+                badge.textContent = "Server Publik Aktif";
+                badge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50";
+                if (sub) sub.textContent = "Mode Otomatis: Server Publik (/api/generate)";
+            }
+        };
+
+        window.openApiModal = function() {
+            var modal = document.getElementById("apiModal");
+            var input = document.getElementById("apikey-input");
+            var modelSel = document.getElementById("apimodel-select");
+            var feedback = document.getElementById("apikey-test-feedback");
+            var visBtn = document.getElementById("apikey-vis-btn");
+            if (!modal) return;
+
+            if (feedback) feedback.classList.add("hidden");
+            if (input) {
+                input.type = "password";
+                input.value = window.getActiveApiKey();
+            }
+            if (modelSel) modelSel.value = window.getActiveGeminiModel();
+            if (visBtn) visBtn.textContent = "Tampilkan";
+            window.updateApiKeyStatusBadge();
+
+            modal.style.display = "flex";
+        };
+
+        window.closeApiModal = function() {
+            var modal = document.getElementById("apiModal");
+            if (modal) modal.style.display = "none";
+        };
+
+        window.toggleApiKeyVisibility = function() {
+            var input = document.getElementById("apikey-input");
+            var btn = document.getElementById("apikey-vis-btn");
+            if (!input || !btn) return;
+            if (input.type === "password") {
+                input.type = "text";
+                btn.textContent = "Sembunyikan";
+            } else {
+                input.type = "password";
+                btn.textContent = "Tampilkan";
+            }
+        };
+
+        window.showApiKeyFeedback = function(msg, type) {
+            var box = document.getElementById("apikey-test-feedback");
+            if (!box) return;
+            box.classList.remove("hidden", "bg-emerald-50", "text-emerald-900", "border-emerald-200", "bg-rose-50", "text-rose-900", "border-rose-200", "bg-slate-100", "text-slate-700", "border-slate-200");
+            if (type === "success") {
+                box.classList.add("bg-emerald-50", "text-emerald-900", "border-emerald-200");
+            } else if (type === "error") {
+                box.classList.add("bg-rose-50", "text-rose-900", "border-rose-200");
+            } else {
+                box.classList.add("bg-slate-100", "text-slate-700", "border-slate-200");
+            }
+            box.textContent = msg;
+        };
+
+        window.saveApiKeyFromModal = function() {
+            var input = document.getElementById("apikey-input");
+            var modelSel = document.getElementById("apimodel-select");
+            var cleanKey = window.sanitizeApiKey(input ? input.value : "");
+            var chosenModel = modelSel ? modelSel.value : DEFAULT_GEMINI_MODEL;
+
+            if (cleanKey) {
+                safeStorage.setItem(API_KEY_STORAGE, cleanKey);
+            } else {
+                safeStorage.removeItem(API_KEY_STORAGE);
+            }
+            safeStorage.setItem(API_MODEL_STORAGE, chosenModel);
+            window.updateApiKeyStatusBadge();
+            window.closeApiModal();
+            window.showToast(cleanKey ? "API Key pribadi disimpan!" : "Menggunakan Server Publik (/api/generate).", "success");
+        };
+
+        window.clearSavedApiKey = function() {
+            safeStorage.removeItem(API_KEY_STORAGE);
+            var input = document.getElementById("apikey-input");
+            var feedback = document.getElementById("apikey-test-feedback");
+            if (input) input.value = "";
+            if (feedback) feedback.classList.add("hidden");
+            window.updateApiKeyStatusBadge();
+            window.showToast("Beralih ke mode Server Publik (/api/generate).", "info");
+        };
+
+        window.classifyGeminiHttpError = function(status, serverMsg, modelName) {
+            var mLabel = modelName || window.getActiveGeminiModel();
+            var detail = serverMsg ? " (" + serverMsg + ")" : "";
+            if (status === 400) return "HTTP 400 — API Key tidak valid atau format salah" + detail + ".";
+            if (status === 403) return "HTTP 403 — Akses ditolak / API Key dibatasi" + detail + ".";
+            if (status === 404) return "HTTP 404 — Model " + mLabel + " atau endpoint server tidak ditemukan" + detail + ".";
+            if (status === 429) return "HTTP 429 — Kuota sementara penuh (Rate Limit)" + detail + ". Tunggu 30–60 detik lalu coba lagi.";
+            if (status >= 500) return "HTTP " + status + " — Gangguan pada server penghubung atau Google Gemini" + detail + ".";
+            return "HTTP " + status + " — Gagal terhubung ke Gemini API" + detail + ".";
+        };
+
+        window.testGeminiApiKey = async function() {
+            var input = document.getElementById("apikey-input");
+            var modelSel = document.getElementById("apimodel-select");
+            var cleanKey = window.sanitizeApiKey(input ? input.value : "");
+            var chosenModel = modelSel ? modelSel.value : DEFAULT_GEMINI_MODEL;
+            var btn = document.getElementById("test-apikey-btn");
+            if (btn) btn.disabled = true;
+
+            var useProxy = !cleanKey;
+            window.showApiKeyFeedback(
+                useProxy ? "Mengetes koneksi ke Server Publik (/api/generate)..." : "Mengetes API Key pribadi ke " + chosenModel + "...",
+                "loading"
+            );
+
+            var testPayload = {
+                contents: [{ role: "user", parts: [{ text: "Balas satu kata: SIAP" }] }],
+                generationConfig: { maxOutputTokens: 10 }
+            };
+
+            try {
+                var url = useProxy
+                    ? "/api/generate"
+                    : "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(chosenModel) + ":generateContent?key=" + encodeURIComponent(cleanKey);
+
+                var res = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: useProxy ? JSON.stringify({ model: chosenModel, payload: testPayload }) : JSON.stringify(testPayload)
+                });
+                var json = await res.json().catch(function() { return {}; });
+                if (!res.ok) {
+                    var msg = (json && json.error && json.error.message) ? json.error.message : "";
+                    window.showApiKeyFeedback(window.classifyGeminiHttpError(res.status, msg, chosenModel), "error");
+                } else {
+                    window.showApiKeyFeedback(
+                        useProxy
+                            ? "Berhasil terhubung ke Server Publik Vercel! Siap digunakan oleh semua pengguna."
+                            : "API Key pribadi valid dan terhubung ke " + chosenModel + "!",
+                        "success"
+                    );
+                }
+            } catch (err) {
+                window.showApiKeyFeedback("Network Error — Tidak dapat menjangkau server. Pastikan website sudah di-deploy di Vercel.", "error");
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        // =========================================================================
+        // 5. FILTER KEDALAMAN, POPULASI & TAB PILAR
+        // =========================================================================
+        window.setDepth = function(depth) {
+            currentDepth = depth;
+            var btnPre = document.getElementById("depth-preklinik");
+            var btnKlinik = document.getElementById("depth-klinik");
+            if (!btnPre || !btnKlinik) return;
+
+            if (depth === "preklinik") {
+                btnPre.className = "px-3 py-1 rounded-lg text-xs font-semibold transition bg-white text-clin-800 shadow-xs cursor-pointer";
+                btnKlinik.className = "px-3 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+            } else {
+                btnKlinik.className = "px-3 py-1 rounded-lg text-xs font-semibold transition bg-white text-clin-800 shadow-xs cursor-pointer";
+                btnPre.className = "px-3 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+            }
+        };
+
+        window.setPopulation = function(pop) {
+            currentPopulation = pop;
+            ["all", "adult", "pediatric"].forEach(function(p) {
+                var btn = document.getElementById("pop-" + p);
+                if (!btn) return;
+                if (p === pop) {
+                    btn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-white text-clin-800 shadow-xs cursor-pointer";
+                } else {
+                    btn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+                }
+            });
+            window.applyPopulationFilterToTable();
+        };
+
+        window.applyPopulationFilterToTable = function() {
+            var adultCols = document.querySelectorAll(".col-adult");
+            var pedsCols = document.querySelectorAll(".col-pediatric");
+            adultCols.forEach(function(el) { el.classList.toggle("hidden", currentPopulation === "pediatric"); });
+            pedsCols.forEach(function(el) { el.classList.toggle("hidden", currentPopulation === "adult"); });
+        };
+
+        window.selectTab = function(tabId) {
+            document.querySelectorAll(".tab-btn").forEach(function(btn) {
+                if (btn.getAttribute("data-tab") === tabId) {
+                    btn.className = "tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-clin-700 text-white shadow-xs whitespace-nowrap transition cursor-pointer";
+                } else {
+                    btn.className = "tab-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 whitespace-nowrap transition cursor-pointer";
+                }
+            });
+
+            document.querySelectorAll(".pillar-section").forEach(function(sec) {
+                if (tabId === "all" || sec.id === tabId) {
+                    sec.classList.remove("hidden");
+                } else {
+                    sec.classList.add("hidden");
+                }
+            });
+        };
+
+        // =========================================================================
+        // 6. PENCARIAN & INTEGRASI GEMINI API (VIA /api/generate ATAU KUNCI PRIBADI)
+        // =========================================================================
+        window.renderQuickCases = function() {
+            var desktopContainer = document.getElementById("quick-cases-desktop");
+            var mobileContainer = document.getElementById("quick-cases-mobile");
+            var html = QUICK_CASES.map(function(name) {
+                return '<button type="button" onclick="window.triggerQuickCase(\'' + window.escapeAttr(name) + '\')" class="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-teal-50 hover:text-clin-900 border border-transparent hover:border-teal-200 transition flex items-center justify-between group cursor-pointer">' +
+                    '<span class="truncate">' + window.escapeHTML(name) + '</span>' +
+                    '<span class="text-slate-300 group-hover:text-teal-600 shrink-0">→</span>' +
+                '</button>';
+            }).join("");
+            if (desktopContainer) desktopContainer.innerHTML = html;
+            if (mobileContainer) mobileContainer.innerHTML = html;
+        };
+
+        window.triggerQuickCase = function(name) {
+            var drawer = document.getElementById("mobile-sidebar-drawer");
+            if (drawer) drawer.style.display = "none";
+
+            var input = document.getElementById("disease-query");
+            var clearBtn = document.getElementById("clear-query-btn");
+            if (input) input.value = name;
+            if (clearBtn) clearBtn.classList.remove("hidden");
+
+            if (name === DEFAULT_DBD_DATA.diseaseName) {
+                currentData = DEFAULT_DBD_DATA;
+                document.getElementById("loading-panel").classList.add("hidden");
+                document.getElementById("error-panel").classList.add("hidden");
+                document.getElementById("content-area").classList.remove("hidden");
+                window.renderDiseaseData(currentData);
+                window.showToast("Menampilkan studi kasus Demam Berdarah Dengue (DBD)", "info");
+                return;
+            }
+            window.fetchDiseaseFromGemini(name);
+        };
+
+        window.clearSearchInput = function() {
+            var input = document.getElementById("disease-query");
+            var clearBtn = document.getElementById("clear-query-btn");
+            if (input) {
+                input.value = "";
+                input.focus();
+            }
+            if (clearBtn) clearBtn.classList.add("hidden");
+        };
+
+        window.handleSearchSubmit = function(e) {
+            if (e) e.preventDefault();
+            var input = document.getElementById("disease-query");
+            var q = input ? input.value.trim() : "";
+            if (!q) return;
+            window.fetchDiseaseFromGemini(q);
+        };
+
+        window.retrySearch = function() {
+            if (lastQuery) window.fetchDiseaseFromGemini(lastQuery);
+        };
+
+        window.fetchDiseaseFromGemini = async function(diseaseName) {
+            lastQuery = diseaseName;
+            var activeKey = window.getActiveApiKey();
+            var usePublicProxy = !activeKey;
+
+            document.getElementById("generate-btn").disabled = true;
+            document.getElementById("loading-panel").classList.remove("hidden");
+            document.getElementById("error-panel").classList.add("hidden");
+            document.getElementById("content-area").classList.add("hidden");
+            document.getElementById("loading-heading").textContent = "Menyusun Materi Klinis: " + diseaseName + "...";
+
+            var depthPrompt = currentDepth === "klinik"
+                ? "Tingkat LENGKAP KLINIS (PPK & Guideline Terkini): Berikan detail patofisiologi biomolekuler, kriteria klasifikasi derajat keparahan terkini, diagnosis banding komprehensif, alur algoritma keputusan klinis (triase hingga rujukan), serta dosis obat dewasa dan anak yang lengkap dan presisi."
+                : "Tingkat RINGKAS PRE-KLINIK: Berikan ringkasan padat, sistematis, mudah dihafal, tetap mencakup bagan kaskade, diagnosis banding utama, alur tatalaksana dasar, dan dosis obat pokok.";
+
+            var popPrompt = currentPopulation === "pediatric"
+                ? "Prioritaskan protokol dan dosis Pediatri / Anak."
+                : currentPopulation === "adult"
+                ? "Prioritaskan protokol dan dosis Dewasa."
+                : "Sertakan protokol dan dosis untuk Dewasa maupun Anak/Pediatri.";
+
+            var systemInstruction = "Anda adalah Dokter Spesialis & Pendidik Klinis Senior di Indonesia.\n" +
+                "Susun ringkasan materi kedokteran dalam Bahasa Indonesia yang akurat sesuai pedoman klinis terkini (PNPK Kemenkes, PPK IDI, IDAI, PAPDI, PERKI, PDPI, WHO, GINA, GOLD).\n" +
+                depthPrompt + "\n" + popPrompt + "\n\n" +
+                "ATURAN PENTING PARAMETER OBAT:\n" +
+                "- Isi parameter numerik pada setiap obat agar dapat langsung dihitung oleh Kalkulator Dosis Anak.\n" +
+                "- Jika berupa cairan infus (mL/kgBB), isi common_concentration_mg = 1, common_concentration_ml = 1, form_unit = 'mL'.\n" +
+                "- Untuk obat standar (hormon, antikonvulsan, antihipertensi, antibiotik, antipiretik, dll), isi dosis dalam mg/kgBB yang akurat serta konsentrasi sediaan umum.";
+
+            var payload = {
+                contents: [{ role: "user", parts: [{ text: 'Buat ringkasan klinis lengkap 6 pilar untuk penyakit: "' + diseaseName + '"' }] }],
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            diseaseName: { type: "STRING" },
+                            synonyms: { type: "STRING" },
+                            icd10: { type: "STRING" },
+                            specialty: { type: "STRING" },
+                            guidelineRef: { type: "STRING" },
+                            definition: { type: "STRING" },
+                            classifications: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        grade: { type: "STRING" },
+                                        criteria: { type: "STRING" }
+                                    },
+                                    required: ["grade", "criteria"]
+                                }
+                            },
+                            etymology: { type: "STRING" },
+                            etiologySummary: { type: "STRING" },
+                            etiologyPoints: { type: "ARRAY", items: { type: "STRING" } },
+                            riskFactorsModifiable: { type: "ARRAY", items: { type: "STRING" } },
+                            riskFactorsNonModifiable: { type: "ARRAY", items: { type: "STRING" } },
+                            riskTriggers: { type: "ARRAY", items: { type: "STRING" } },
+                            pathophysiologyOverview: { type: "STRING" },
+                            pathophysiologyDiagram: {
+                                type: "OBJECT",
+                                properties: {
+                                    nodes: {
+                                        type: "ARRAY",
+                                        items: {
+                                            type: "OBJECT",
+                                            properties: {
+                                                id: { type: "STRING" },
+                                                stage: { type: "STRING", enum: ["etiology", "pathogenesis", "pathophysiology", "clinical"] },
+                                                title: { type: "STRING" },
+                                                detail: { type: "STRING" }
+                                            },
+                                            required: ["id", "stage", "title", "detail"]
+                                        }
+                                    },
+                                    edges: {
+                                        type: "ARRAY",
+                                        items: {
+                                            type: "OBJECT",
+                                            properties: {
+                                                from: { type: "STRING" },
+                                                to: { type: "STRING" },
+                                                label: { type: "STRING" }
+                                            },
+                                            required: ["from", "to", "label"]
+                                        }
+                                    }
+                                },
+                                required: ["nodes", "edges"]
+                            },
+                            pathogenesisSteps: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        stepTitle: { type: "STRING" },
+                                        description: { type: "STRING" }
+                                    },
+                                    required: ["stepTitle", "description"]
+                                }
+                            },
+                            differentialDiagnosis: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        disease: { type: "STRING" },
+                                        similarities: { type: "STRING" },
+                                        keyDifferentiators: { type: "STRING" },
+                                        diagnosticTests: { type: "STRING" }
+                                    },
+                                    required: ["disease", "similarities", "keyDifferentiators", "diagnosticTests"]
+                                }
+                            },
+                            managementAlgorithm: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        stepOrder: { type: "INTEGER" },
+                                        phase: { type: "STRING" },
+                                        urgency: { type: "STRING", enum: ["safe", "warning", "critical"] },
+                                        condition: { type: "STRING" },
+                                        action: { type: "STRING" },
+                                        branchYes: { type: "STRING" },
+                                        branchNo: { type: "STRING" }
+                                    },
+                                    required: ["stepOrder", "phase", "urgency", "condition", "action", "branchYes", "branchNo"]
+                                }
+                            },
+                            nonPharmacological: { type: "ARRAY", items: { type: "STRING" } },
+                            medications: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        name: { type: "STRING" },
+                                        drugClass: { type: "STRING" },
+                                        indication: { type: "STRING" },
+                                        adultDoseText: { type: "STRING" },
+                                        pediatricDoseText: { type: "STRING" },
+                                        routeFreqMax: { type: "STRING" },
+                                        formulation: { type: "STRING" },
+                                        pediatric_dose_mg_per_kg_min: { type: "NUMBER" },
+                                        pediatric_dose_mg_per_kg_max: { type: "NUMBER" },
+                                        dose_basis: { type: "STRING", enum: ["per_dose", "per_day"] },
+                                        frequency_per_day: { type: "INTEGER" },
+                                        max_single_dose_mg: { type: "NUMBER" },
+                                        max_daily_dose_mg: { type: "NUMBER" },
+                                        common_concentration_mg: { type: "NUMBER" },
+                                        common_concentration_ml: { type: "NUMBER" },
+                                        form_unit: { type: "STRING", enum: ["mL", "Drops", "Tablet"] }
+                                    },
+                                    required: [
+                                        "name", "drugClass", "indication", "adultDoseText", "pediatricDoseText",
+                                        "routeFreqMax", "formulation", "pediatric_dose_mg_per_kg_min",
+                                        "pediatric_dose_mg_per_kg_max", "dose_basis", "frequency_per_day",
+                                        "max_single_dose_mg", "max_daily_dose_mg", "common_concentration_mg",
+                                        "common_concentration_ml", "form_unit"
+                                    ]
+                                }
+                            }
+                        },
+                        required: [
+                            "diseaseName", "synonyms", "icd10", "specialty", "guidelineRef",
+                            "definition", "classifications", "etymology", "etiologySummary", "etiologyPoints",
+                            "riskFactorsModifiable", "riskFactorsNonModifiable", "riskTriggers",
+                            "pathophysiologyOverview", "pathophysiologyDiagram", "pathogenesisSteps",
+                            "differentialDiagnosis", "managementAlgorithm", "nonPharmacological", "medications"
+                        ]
+                    }
+                }
+            };
+
+            var modelsQueue = window.getOrderedFallbackModels();
+            var lastFatalError = null;
+
+            for (var mIdx = 0; mIdx < modelsQueue.length; mIdx++) {
+                var activeModel = modelsQueue[mIdx];
+                var requestUrl = usePublicProxy
+                    ? "/api/generate"
+                    : "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(activeModel) + ":generateContent?key=" + encodeURIComponent(activeKey);
+
+                var requestBody = usePublicProxy
+                    ? JSON.stringify({ model: activeModel, payload: payload })
+                    : JSON.stringify(payload);
+
+                var maxRetries = 2;
+                var delay = 1000;
+                var shouldTryNextModel = false;
+
+                for (var attempt = 0; attempt <= maxRetries; attempt++) {
+                    try {
+                        var response = await fetch(requestUrl, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: requestBody
+                        });
+
+                        if (!response.ok) {
+                            var errJson = await response.json().catch(function() { return {}; });
+                            var apiErrMsg = (errJson && errJson.error && errJson.error.message) ? errJson.error.message : "";
+                            var err = new Error(window.classifyGeminiHttpError(response.status, apiErrMsg, activeModel));
+                            err.status = response.status;
+                            err.isModelNotFound = (response.status === 404);
+                            err.isFatalHttp = (response.status === 400 || response.status === 403 || response.status === 404);
+                            throw err;
+                        }
+
+                        var json = await response.json();
+                        var text = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts && json.candidates[0].content.parts[0] ? json.candidates[0].content.parts[0].text : "";
+                        if (!text) throw new Error("Respon dari Gemini AI kosong atau tidak sesuai format JSON.");
+
+                        var parsed = JSON.parse(text);
+                        currentData = parsed;
+                        safeStorage.setItem(API_MODEL_STORAGE, activeModel);
+                        window.updateApiKeyStatusBadge();
+                        window.renderDiseaseData(parsed);
+                        window.saveToHistory(parsed);
+
+                        document.getElementById("loading-panel").classList.add("hidden");
+                        document.getElementById("content-area").classList.remove("hidden");
+                        document.getElementById("generate-btn").disabled = false;
+                        return;
+                    } catch (err) {
+                        lastFatalError = err;
+                        if (err.isModelNotFound && !usePublicProxy && mIdx < modelsQueue.length - 1) {
+                            shouldTryNextModel = true;
+                            break;
+                        }
+                        if (err.isFatalHttp || attempt === maxRetries) {
+                            if (!shouldTryNextModel) {
+                                document.getElementById("loading-panel").classList.add("hidden");
+                                document.getElementById("error-panel").classList.remove("hidden");
+                                document.getElementById("error-text").textContent = err.status
+                                    ? err.message
+                                    : "Gagal menjangkau server AI. Pastikan proyek sudah di-deploy di Vercel dengan GEMINI_API_KEY, atau masukkan API Key pribadi.";
+                                document.getElementById("generate-btn").disabled = false;
+                                return;
+                            }
+                            break;
+                        }
+                        await new Promise(function(r) { setTimeout(r, delay); });
+                        delay *= 2;
+                    }
+                }
+            }
+
+            document.getElementById("loading-panel").classList.add("hidden");
+            document.getElementById("error-panel").classList.remove("hidden");
+            document.getElementById("error-text").textContent = (lastFatalError && lastFatalError.message)
+                ? lastFatalError.message
+                : "Gagal menjangkau server Gemini AI pada semua model yang tersedia.";
+            document.getElementById("generate-btn").disabled = false;
+        };
+
+        // =========================================================================
+        // 7. RENDER DATA UTAMA (6 PILAR)
+        // =========================================================================
+        window.renderDiseaseData = function(data) {
+            if (isRecallActive) window.toggleGlobalRecall(false);
+            window.selectTab("all");
+
+            document.getElementById("view-icd").textContent = "ICD-10: " + (data.icd10 || "-");
+            document.getElementById("view-specialty").textContent = data.specialty || "Kedokteran Klinis";
+            document.getElementById("view-guideline").textContent = data.guidelineRef || "Pedoman Klinis Terkini";
+            document.getElementById("view-title").textContent = data.diseaseName || "-";
+            document.getElementById("view-synonyms").textContent = "Sinonim / Istilah lain: " + (data.synonyms || "-");
+
+            // 1. Definisi & Klasifikasi
+            document.getElementById("view-definition").textContent = data.definition || "-";
+            var classContainer = document.getElementById("view-classifications");
+            classContainer.innerHTML = (data.classifications || []).map(function(c) {
+                return '<div class="p-3 rounded-xl bg-white border border-teal-200/70 shadow-2xs">' +
+                    '<span class="font-bold text-xs text-clin-800 block mb-1">' + window.escapeHTML(c.grade) + '</span>' +
+                    '<p class="text-xs text-slate-600 leading-relaxed">' + window.escapeHTML(c.criteria) + '</p>' +
+                '</div>';
+            }).join("");
+
+            // 2. Etimologi & Etiologi
+            document.getElementById("view-etymology").textContent = data.etymology || "-";
+            document.getElementById("view-etiology-summary").textContent = data.etiologySummary || "";
+            window.renderSimpleBullets("view-etiology-list", data.etiologyPoints, "bg-teal-500");
+
+            // 3. Faktor Risiko
+            window.renderSimpleBullets("view-risk-mod", data.riskFactorsModifiable, "bg-emerald-500");
+            window.renderSimpleBullets("view-risk-nonmod", data.riskFactorsNonModifiable, "bg-amber-500");
+            window.renderSimpleBullets("view-risk-triggers", data.riskTriggers, "bg-rose-500");
+
+            // 4. Patofisiologi + Bagan SVG + Kronologi
+            document.getElementById("view-patho-summary").textContent = data.pathophysiologyOverview || "-";
+            window.renderPathoDiagram();
+            var stepsEl = document.getElementById("view-patho-steps");
+            stepsEl.innerHTML = (data.pathogenesisSteps || []).map(function(st, i) {
+                return '<div class="relative">' +
+                    '<span class="absolute -left-[31px] top-0.5 w-5 h-5 rounded-full bg-clin-700 text-white text-[10px] font-bold flex items-center justify-center ring-4 ring-white">' + (i + 1) + '</span>' +
+                    '<h4 class="font-bold text-slate-900 text-sm">' + window.escapeHTML(st.stepTitle) + '</h4>' +
+                    '<p class="text-sm text-slate-600 mt-0.5 leading-relaxed">' + window.escapeHTML(st.description) + '</p>' +
+                '</div>';
+            }).join("");
+
+            // 5. Diagnosis Banding
+            var ddxBody = document.getElementById("view-ddx-tbody");
+            ddxBody.innerHTML = (data.differentialDiagnosis || []).map(function(d) {
+                return '<tr class="hover:bg-slate-50/80 transition align-top">' +
+                    '<td class="p-3.5 font-bold text-slate-900">' + window.escapeHTML(d.disease) + '</td>' +
+                    '<td class="p-3.5 text-slate-600 leading-relaxed">' + window.escapeHTML(d.similarities) + '</td>' +
+                    '<td class="p-3.5 text-slate-800 font-medium leading-relaxed bg-teal-50/25">' + window.escapeHTML(d.keyDifferentiators) + '</td>' +
+                    '<td class="p-3.5 text-clin-900 font-medium leading-relaxed">' + window.escapeHTML(d.diagnosticTests) + '</td>' +
+                '</tr>';
+            }).join("");
+
+            // 6A. Alur Algoritma Tatalaksana
+            window.renderManagementAlgorithm(data.managementAlgorithm || []);
+
+            // 6B. Non-Farmakologi
+            window.renderSimpleBullets("view-nonpharm-list", data.nonPharmacological, "bg-teal-600");
+
+            // 6C. Tabel Dosis Obat Lengkap & Sinkronisasi Preset Kalkulator Anak
+            var meds = data.medications || [];
+            var medsBody = document.getElementById("view-meds-tbody");
+            medsBody.innerHTML = meds.map(function(m, idx) {
+                return '<tr class="hover:bg-slate-50 transition align-top">' +
+                    '<td class="p-3.5">' +
+                        '<div class="font-bold text-slate-900">' + window.escapeHTML(m.name) + '</div>' +
+                        '<span class="inline-block mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[11px] font-semibold">' + window.escapeHTML(m.drugClass) + '</span>' +
+                    '</td>' +
+                    '<td class="p-3.5 text-slate-700 font-medium">' + window.escapeHTML(m.indication) + '</td>' +
+                    '<td class="p-3.5 text-slate-700 col-adult">' + window.escapeHTML(m.adultDoseText) + '</td>' +
+                    '<td class="p-3.5 text-amber-950 font-semibold bg-amber-50/40 col-pediatric">' + window.escapeHTML(m.pediatricDoseText) + '</td>' +
+                    '<td class="p-3.5 text-slate-600">' + window.escapeHTML(m.routeFreqMax) + '</td>' +
+                    '<td class="p-3.5 text-slate-600 font-mono text-xs">' + window.escapeHTML(m.formulation) + '</td>' +
+                    '<td class="p-3.5 text-center no-print col-pediatric">' +
+                        '<button type="button" onclick="window.loadMedToCalculator(' + idx + ', true)" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shadow-2xs transition inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">' +
+                            '<span>🧮 Hitung Dosis Anak</span>' +
+                        '</button>' +
+                    '</td>' +
+                '</tr>';
+            }).join("");
+
+            var presetSelect = document.getElementById("calc-med-preset");
+            if (presetSelect) {
+                presetSelect.innerHTML = '<option value="">-- Pilih Obat dari Materi Ini --</option>' +
+                    meds.map(function(m, idx) {
+                        return '<option value="' + idx + '">' + window.escapeHTML(m.name) + '</option>';
+                    }).join("");
+                if (meds.length > 0) {
+                    presetSelect.value = "0";
+                    window.loadMedToCalculator(0, false);
+                }
+            }
+
+            window.applyPopulationFilterToTable();
+        };
+
+        window.renderSimpleBullets = function(elId, items, dotClass) {
+            var el = document.getElementById(elId);
+            if (!el) return;
+            if (!items || items.length === 0) {
+                el.innerHTML = '<li class="text-slate-400 italic text-xs">Tidak ada data spesifik.</li>';
+                return;
+            }
+            el.innerHTML = items.map(function(txt) {
+                return '<li class="flex items-start gap-2 leading-relaxed">' +
+                    '<span class="w-1.5 h-1.5 rounded-full ' + dotClass + ' mt-2 shrink-0"></span>' +
+                    '<span>' + window.escapeHTML(txt) + '</span>' +
+                '</li>';
+            }).join("");
+        };
+
+        // =========================================================================
+        // 8. BAGAN ILUSTRASI PATOFISIOLOGI INTERAKTIF (SVG VECTOR DIAGRAM)
+        // =========================================================================
+        window.buildPathoSVGString = function(stageFilter) {
+            stageFilter = stageFilter || "all";
+            var diagram = currentData && currentData.pathophysiologyDiagram;
+            if (!diagram || !diagram.nodes || diagram.nodes.length === 0) {
+                return '<p class="text-xs text-slate-400 py-6">Bagan kaskade tidak tersedia.</p>';
+            }
+
+            var stagesOrder = ["etiology", "pathogenesis", "pathophysiology", "clinical"];
+            var stageConfig = {
+                etiology: { label: "1. ETIOLOGI / PENCETUS", fill: "#fff1f2", stroke: "#f43f5e", header: "#e11d48" },
+                pathogenesis: { label: "2. PATOGENESIS SELULER", fill: "#fffbeb", stroke: "#f59e0b", header: "#d97706" },
+                pathophysiology: { label: "3. PATOFISIOLOGI ORGAN", fill: "#eef2ff", stroke: "#6366f1", header: "#4f46e5" },
+                clinical: { label: "4. MANIFESTASI KLINIS", fill: "#f0fdfa", stroke: "#0d9488", header: "#0f766e" }
+            };
+
+            var activeStages = stageFilter === "all" ? stagesOrder : [stageFilter];
+            var colWidth = 235;
+            var colGap = 48;
+            var nodeW = 215;
+            var nodeH = 104;
+            var rowGap = 28;
+            var padX = 20;
+            var padY = 46;
+
+            var columns = {};
+            var maxNodesInCol = 1;
+            activeStages.forEach(function(st) {
+                var list = diagram.nodes.filter(function(n) { return n.stage === st; });
+                columns[st] = list;
+                if (list.length > maxNodesInCol) maxNodesInCol = list.length;
+            });
+
+            var totalWidth = padX * 2 + activeStages.length * colWidth + (activeStages.length - 1) * colGap;
+            var totalHeight = padY + maxNodesInCol * nodeH + Math.max(0, maxNodesInCol - 1) * rowGap + 24;
+
+            var nodePos = {};
+            activeStages.forEach(function(st, cIdx) {
+                var x = padX + cIdx * (colWidth + colGap) + (colWidth - nodeW) / 2;
+                var list = columns[st];
+                list.forEach(function(node, rIdx) {
+                    var y = padY + rIdx * (nodeH + rowGap);
+                    nodePos[node.id] = { x: x, y: y, w: nodeW, h: nodeH, node: node };
+                });
+            });
+
+            var svg = '<svg viewBox="0 0 ' + totalWidth + ' ' + totalHeight + '" width="' + totalWidth + '" height="' + totalHeight + '" xmlns="http://www.w3.org/2000/svg" class="max-w-none font-sans">' +
+                '<defs><marker id="arrow-head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">' +
+                '<path d="M0,0 L8,4 L0,8 L2,4 Z" fill="#475569" /></marker></defs>';
+
+            activeStages.forEach(function(st, cIdx) {
+                var cfg = stageConfig[st];
+                var hx = padX + cIdx * (colWidth + colGap);
+                svg += '<rect x="' + hx + '" y="8" width="' + colWidth + '" height="24" rx="6" fill="' + cfg.header + '" />' +
+                    '<text x="' + (hx + colWidth / 2) + '" y="24" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" letter-spacing="0.5">' + cfg.label + '</text>';
+            });
+
+            (diagram.edges || []).forEach(function(edge) {
+                var from = nodePos[edge.from];
+                var to = nodePos[edge.to];
+                if (!from || !to) return;
+
+                var x1, y1, x2, y2;
+                if (from.x < to.x) {
+                    x1 = from.x + from.w;
+                    y1 = from.y + from.h / 2;
+                    x2 = to.x - 3;
+                    y2 = to.y + to.h / 2;
+                } else if (from.x === to.x) {
+                    x1 = from.x + from.w / 2;
+                    y1 = from.y + from.h;
+                    x2 = to.x + to.w / 2;
+                    y2 = to.y - 3;
+                } else {
+                    x1 = from.x;
+                    y1 = from.y + from.h / 2;
+                    x2 = to.x + to.w + 3;
+                    y2 = to.y + to.h / 2;
+                }
+
+                var midX = (x1 + x2) / 2;
+                var midY = (y1 + y2) / 2;
+                var pathD = from.x !== to.x
+                    ? 'M ' + x1 + ' ' + y1 + ' C ' + midX + ' ' + y1 + ', ' + midX + ' ' + y2 + ', ' + x2 + ' ' + y2
+                    : 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+
+                svg += '<path d="' + pathD + '" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-head)" />';
+
+                if (edge.label) {
+                    var shortLabel = edge.label.length > 26 ? edge.label.slice(0, 24) + "…" : edge.label;
+                    var pillW = Math.max(70, shortLabel.length * 5.2 + 12);
+                    svg += '<rect x="' + (midX - pillW / 2) + '" y="' + (midY - 9) + '" width="' + pillW + '" height="17" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />' +
+                        '<text x="' + midX + '" y="' + (midY + 3) + '" text-anchor="middle" fill="#334155" font-size="8.5" font-weight="600">' + window.escapeHTML(shortLabel) + '</text>';
+                }
+            });
+
+            Object.keys(nodePos).forEach(function(key) {
+                var item = nodePos[key];
+                var x = item.x, y = item.y, w = item.w, h = item.h, node = item.node;
+                var cfg = stageConfig[node.stage] || stageConfig.pathogenesis;
+                var titleLines = window.wrapSvgText(node.title, 28, 2);
+                var detailLines = window.wrapSvgText(node.detail, 34, 3);
+
+                svg += '<g><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="10" fill="' + cfg.fill + '" stroke="' + cfg.stroke + '" stroke-width="1.8" />' +
+                    '<rect x="' + x + '" y="' + y + '" width="5" height="' + h + '" rx="2" fill="' + cfg.header + '" />';
+
+                titleLines.forEach(function(line, i) {
+                    svg += '<text x="' + (x + 13) + '" y="' + (y + 20 + i * 13) + '" fill="#0f172a" font-size="10.5" font-weight="700">' + window.escapeHTML(line) + '</text>';
+                });
+
+                var detailStartY = y + 20 + titleLines.length * 13 + 5;
+                detailLines.forEach(function(line, i) {
+                    svg += '<text x="' + (x + 13) + '" y="' + (detailStartY + i * 11.5) + '" fill="#475569" font-size="9">' + window.escapeHTML(line) + '</text>';
+                });
+
+                svg += '</g>';
+            });
+
+            svg += '</svg>';
+            return svg;
+        };
+
+        window.wrapSvgText = function(text, maxChars, maxLines) {
+            if (!text) return [];
+            var words = text.split(" ");
+            var lines = [];
+            var current = "";
+            for (var i = 0; i < words.length; i++) {
+                var w = words[i];
+                if ((current + " " + w).trim().length <= maxChars) {
+                    current = (current + " " + w).trim();
+                } else {
+                    if (current) lines.push(current);
+                    current = w;
+                    if (lines.length === maxLines) break;
+                }
+            }
+            if (current && lines.length < maxLines) lines.push(current);
+            if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
+                lines[maxLines - 1] = lines[maxLines - 1].slice(0, maxChars - 2) + "…";
+            }
+            return lines;
+        };
+
+        window.renderPathoDiagram = function() {
+            var filterEl = document.getElementById("diagram-stage-filter");
+            var filter = filterEl ? filterEl.value : "all";
+            var wrapper = document.getElementById("patho-svg-wrapper");
+            if (wrapper) wrapper.innerHTML = window.buildPathoSVGString(filter);
+        };
+
+        window.openDiagramFullscreen = function() {
+            var filterEl = document.getElementById("diagram-stage-filter");
+            var filter = filterEl ? filterEl.value : "all";
+            document.getElementById("zoom-modal-title").textContent = "Bagan Patofisiologi: " + currentData.diseaseName;
+            document.getElementById("zoom-modal-body").innerHTML = '<div class="bg-white p-4 rounded-xl border border-slate-200 overflow-auto flex justify-center">' + window.buildPathoSVGString(filter) + '</div>';
+            document.getElementById("zoomModal").style.display = "flex";
+        };
+
+        // =========================================================================
+        // 9. ALUR ALGORITMA TATALAKSANA VISUAL
+        // =========================================================================
+        window.buildAlgorithmHTML = function(steps) {
+            if (!steps || steps.length === 0) {
+                return '<p class="text-xs text-slate-400">Alur algoritma tidak tersedia.</p>';
+            }
+
+            var urgencyStyles = {
+                safe: {
+                    border: "border-emerald-300",
+                    bg: "bg-emerald-50/60",
+                    badge: "bg-emerald-600 text-white",
+                    label: "Ringan / Rawat Jalan"
+                },
+                warning: {
+                    border: "border-amber-300",
+                    bg: "bg-amber-50/60",
+                    badge: "bg-amber-500 text-slate-950",
+                    label: "Observasi / Lanjutan"
+                },
+                critical: {
+                    border: "border-rose-300",
+                    bg: "bg-rose-50/70",
+                    badge: "bg-rose-600 text-white",
+                    label: "Gawat Darurat / Berat"
+                }
+            };
+
+            return steps.map(function(st, idx) {
+                var u = urgencyStyles[st.urgency] || urgencyStyles.warning;
+                var isLast = idx === steps.length - 1;
+                return '<div class="relative">' +
+                    '<div class="rounded-2xl border-2 ' + u.border + ' ' + u.bg + ' p-4 sm:p-5 shadow-2xs">' +
+                        '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
+                            '<span class="font-display font-bold text-slate-900 text-sm sm:text-base">' + window.escapeHTML(st.phase) + '</span>' +
+                            '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + u.badge + '">' + u.label + '</span>' +
+                        '</div>' +
+                        '<div class="p-2.5 rounded-xl bg-white/90 border border-slate-200/80 text-xs text-slate-700 mb-2.5">' +
+                            '<strong class="text-slate-900">Kriteria / Kondisi Klinis:</strong> ' + window.escapeHTML(st.condition) +
+                        '</div>' +
+                        '<p class="text-xs sm:text-sm text-slate-800 leading-relaxed mb-3">' +
+                            '<strong class="text-clin-900">Tindakan Klinis:</strong> ' + window.escapeHTML(st.action) +
+                        '</p>' +
+                        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70 text-xs">' +
+                            '<div class="p-2.5 rounded-xl bg-emerald-100/70 border border-emerald-300/70 text-emerald-950 flex items-start gap-2">' +
+                                '<span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-bold text-[10px] shrink-0">YA</span>' +
+                                '<span>' + window.escapeHTML(st.branchYes) + '</span>' +
+                            '</div>' +
+                            '<div class="p-2.5 rounded-xl bg-rose-100/70 border border-rose-300/70 text-rose-950 flex items-start gap-2">' +
+                                '<span class="px-1.5 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] shrink-0">TIDAK</span>' +
+                                '<span>' + window.escapeHTML(st.branchNo) + '</span>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    (!isLast ? '<div class="flex justify-center my-1.5"><div class="w-7 h-7 rounded-full bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center">↓</div></div>' : '') +
+                '</div>';
+            }).join("");
+        };
+
+        window.renderManagementAlgorithm = function(steps) {
+            var box = document.getElementById("algorithm-flow-container");
+            if (box) box.innerHTML = window.buildAlgorithmHTML(steps);
+        };
+
+        window.toggleAlgorithmVisibility = function() {
+            isAlgoVisible = !isAlgoVisible;
+            var box = document.getElementById("algorithm-flow-container");
+            var txt = document.getElementById("algo-toggle-text");
+            if (box) box.classList.toggle("hidden", !isAlgoVisible);
+            if (txt) txt.textContent = isAlgoVisible ? "Sembunyikan Alur" : "Tampilkan Alur";
+        };
+
+        window.openAlgorithmModal = function() {
+            document.getElementById("zoom-modal-title").textContent = "Alur Algoritma Tatalaksana: " + currentData.diseaseName;
+            document.getElementById("zoom-modal-body").innerHTML = '<div class="max-w-4xl mx-auto space-y-3">' + window.buildAlgorithmHTML(currentData.managementAlgorithm || []) + '</div>';
+            document.getElementById("zoomModal").style.display = "flex";
+        };
+
+        window.closeZoomModal = function() {
+            var modal = document.getElementById("zoomModal");
+            if (modal) modal.style.display = "none";
+        };
+
+        // =========================================================================
+        // 10. KALKULATOR DOSIS OBAT ANAK OTOMATIS
+        // =========================================================================
+        window.scrollToPediatricCalculator = function() {
+            window.selectTab("all");
+            var card = document.getElementById("pediatric-calculator-card");
+            if (card) {
+                card.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        };
+
+        window.onSelectMedPreset = function() {
+            var sel = document.getElementById("calc-med-preset");
+            if (!sel || sel.value === "") return;
+            window.loadMedToCalculator(parseInt(sel.value, 10), false);
+        };
+
+        window.loadMedToCalculator = function(medIndex, shouldScroll) {
+            var med = currentData && currentData.medications && currentData.medications[medIndex];
+            if (!med) return;
+
+            var presetSel = document.getElementById("calc-med-preset");
+            if (presetSel) presetSel.value = String(medIndex);
+
+            document.getElementById("calc-drug-name").value = med.name || "";
+            document.getElementById("calc-basis").value = med.dose_basis === "per_day" ? "per_day" : "per_dose";
+            document.getElementById("calc-freq").value = String(med.frequency_per_day || 3);
+            document.getElementById("calc-dose-min").value = med.pediatric_dose_mg_per_kg_min || 10;
+            document.getElementById("calc-dose-max").value = med.pediatric_dose_mg_per_kg_max || "";
+            document.getElementById("calc-cap-single").value = med.max_single_dose_mg || "";
+            document.getElementById("calc-cap-daily").value = med.max_daily_dose_mg || "";
+            document.getElementById("calc-conc-mg").value = med.common_concentration_mg || 120;
+            document.getElementById("calc-conc-vol").value = med.common_concentration_ml || 5;
+            document.getElementById("calc-form-unit").value = med.form_unit || "mL";
+
+            window.calculatePediatricDose();
+            if (shouldScroll) {
+                window.scrollToPediatricCalculator();
+                window.showToast('Parameter "' + med.name + '" dimuat ke kalkulator anak', "info");
+            }
+        };
+
+        window.applyEstimatedWeight = function() {
+            var val = parseFloat(document.getElementById("calc-age-helper").value);
+            if (!isNaN(val) && val > 0) {
+                document.getElementById("calc-weight").value = val;
+                window.calculatePediatricDose();
+            }
+        };
+
+        window.setCalcConcentration = function(mg, vol, unit) {
+            document.getElementById("calc-conc-mg").value = mg;
+            document.getElementById("calc-conc-vol").value = vol;
+            document.getElementById("calc-form-unit").value = unit;
+            window.calculatePediatricDose();
+        };
+
+        window.roundNum = function(n) {
+            return Math.round(n * 10) / 10;
+        };
+
+        window.calculatePediatricDose = function() {
+            var weight = parseFloat(document.getElementById("calc-weight").value) || 0;
+            var basis = document.getElementById("calc-basis").value;
+            var freq = parseInt(document.getElementById("calc-freq").value, 10) || 1;
+            var dMin = parseFloat(document.getElementById("calc-dose-min").value) || 0;
+            var dMaxRaw = parseFloat(document.getElementById("calc-dose-max").value);
+            var dMax = (!isNaN(dMaxRaw) && dMaxRaw >= dMin) ? dMaxRaw : dMin;
+
+            var capSingle = parseFloat(document.getElementById("calc-cap-single").value) || Infinity;
+            var capDaily = parseFloat(document.getElementById("calc-cap-daily").value) || Infinity;
+
+            var concMg = parseFloat(document.getElementById("calc-conc-mg").value) || 1;
+            var concVol = parseFloat(document.getElementById("calc-conc-vol").value) || 1;
+            var formUnit = document.getElementById("calc-form-unit").value;
+
+            document.getElementById("calc-result-bb-tag").textContent = "BB: " + weight + " kg";
+
+            var rawSingleMin = 0, rawSingleMax = 0;
+            if (basis === "per_dose") {
+                rawSingleMin = weight * dMin;
+                rawSingleMax = weight * dMax;
+            } else {
+                rawSingleMin = (weight * dMin) / freq;
+                rawSingleMax = (weight * dMax) / freq;
+            }
+
+            var warningMessages = [];
+            var safeSingleMin = rawSingleMin;
+            var safeSingleMax = rawSingleMax;
+
+            if (rawSingleMax > capSingle) {
+                warningMessages.push("Dosis terhitung (" + window.roundNum(rawSingleMax) + " mg/kali) melebihi batas maksimal per kali (" + capSingle + " mg). Otomatis dibatasi ke " + capSingle + " mg/kali.");
+                safeSingleMin = Math.min(safeSingleMin, capSingle);
+                safeSingleMax = Math.min(safeSingleMax, capSingle);
+            }
+
+            if (safeSingleMax * freq > capDaily) {
+                var maxPerDoseFromDaily = capDaily / freq;
+                warningMessages.push("Total dosis harian (" + window.roundNum(safeSingleMax * freq) + " mg/hari) melebihi batas maksimal harian (" + capDaily + " mg/hari). Otomatis dibatasi ke " + window.roundNum(maxPerDoseFromDaily) + " mg/kali.");
+                safeSingleMin = Math.min(safeSingleMin, maxPerDoseFromDaily);
+                safeSingleMax = Math.min(safeSingleMax, maxPerDoseFromDaily);
+            }
+
+            var safeDailyMin = safeSingleMin * freq;
+            var safeDailyMax = safeSingleMax * freq;
+
+            var volMin = (safeSingleMin / concMg) * concVol;
+            var volMax = (safeSingleMax / concMg) * concVol;
+
+            var isRange = Math.abs(safeSingleMax - safeSingleMin) > 0.05;
+            var singleMgStr = isRange ? (window.roundNum(safeSingleMin) + " – " + window.roundNum(safeSingleMax) + " mg") : (window.roundNum(safeSingleMin) + " mg");
+            var dailyMgStr = isRange ? (window.roundNum(safeDailyMin) + " – " + window.roundNum(safeDailyMax) + " mg/hari") : (window.roundNum(safeDailyMin) + " mg/hari");
+
+            var unitSuffix = formUnit === "Tablet" ? "tablet" : "mL";
+            var volStr = isRange ? (window.roundNum(volMin) + " – " + window.roundNum(volMax) + " " + unitSuffix) : (window.roundNum(volMin) + " " + unitSuffix);
+
+            document.getElementById("calc-out-single-mg").textContent = singleMgStr;
+            document.getElementById("calc-out-daily-mg").textContent = dailyMgStr;
+            document.getElementById("calc-out-volume").textContent = volStr;
+
+            var intervalHours = Math.round(24 / freq);
+            document.getElementById("calc-out-freq-label").textContent =
+                freq === 1 ? "Diberikan 1x sehari / dosis tunggal" : ("Diberikan " + freq + "x sehari (tiap " + intervalHours + " jam)");
+
+            var spoonEl = document.getElementById("calc-out-spoon");
+            if (formUnit === "mL") {
+                var sMin = window.roundNum(volMin / 5);
+                var sMax = window.roundNum(volMax / 5);
+                spoonEl.textContent = isRange ? ("≈ " + sMin + " – " + sMax + " sendok takar (5 mL)") : ("≈ " + sMin + " sendok takar (5 mL)");
+            } else if (formUnit === "Drops") {
+                var d1 = Math.round(volMin * 20);
+                var d2 = Math.round(volMax * 20);
+                spoonEl.textContent = isRange ? ("≈ " + d1 + " – " + d2 + " tetes (1 mL = 20 tetes)") : ("≈ " + d1 + " tetes (1 mL = 20 tetes)");
+            } else {
+                spoonEl.textContent = "Sediaan " + concMg + " mg per " + concVol + " tablet";
+            }
+
+            var warnBox = document.getElementById("calc-safety-warning");
+            var warnText = document.getElementById("calc-safety-text");
+            if (warningMessages.length > 0) {
+                warnBox.classList.remove("hidden");
+                warnText.textContent = warningMessages.join(" ");
+            } else {
+                warnBox.classList.add("hidden");
+            }
+        };
+
+        window.copyCalcInstruction = function() {
+            var drug = document.getElementById("calc-drug-name").value;
+            var bb = document.getElementById("calc-weight").value;
+            var mg = document.getElementById("calc-out-single-mg").textContent;
+            var vol = document.getElementById("calc-out-volume").textContent;
+            var freq = document.getElementById("calc-out-freq-label").textContent;
+            var text = "Instruksi Dosis Pediatri (BB " + bb + " kg): " + drug + " — " + mg + " (" + vol + ") per kali pemberian, " + freq + ".";
+            window.copyTextSafe(text, "Instruksi dosis anak disalin!");
+        };
+
+        // =========================================================================
+        // 11. MODE ACTIVE RECALL, SALIN & RIWAYAT
+        // =========================================================================
+        window.toggleGlobalRecall = function(forceState) {
+            isRecallActive = typeof forceState === "boolean" ? forceState : !isRecallActive;
+            var bodyIds = ["body-sec-1", "body-sec-2", "body-sec-3", "body-sec-4", "body-sec-5", "body-sec-6"];
+            var peekBtns = document.querySelectorAll(".recall-peek-btn");
+            var headerBtn = document.getElementById("header-recall-btn");
+            var headerText = document.getElementById("header-recall-text");
+
+            bodyIds.forEach(function(id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.classList.toggle("recall-blur", isRecallActive);
+                el.classList.remove("recall-revealed");
+            });
+
+            peekBtns.forEach(function(btn) {
+                btn.classList.toggle("hidden", !isRecallActive);
+                btn.innerHTML = "<span>👁️ Intip</span>";
+            });
+
+            if (isRecallActive) {
+                if (headerBtn) headerBtn.className = "px-3 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
+                if (headerText) headerText.textContent = "Recall: ON";
+                window.showToast("Mode Active Recall aktif. Klik 'Intip' untuk cek hafalan.", "info");
+            } else {
+                if (headerBtn) headerBtn.className = "px-3 py-2 rounded-xl bg-clin-900 hover:bg-clin-800 text-teal-100 border border-teal-700/60 font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
+                if (headerText) headerText.textContent = "Mode Active Recall";
+            }
+        };
+
+        window.toggleSectionRecall = function(bodyId) {
+            var el = document.getElementById(bodyId);
+            if (!el) return;
+            var btn = el.parentElement.querySelector(".recall-peek-btn");
+            if (el.classList.contains("recall-blur")) {
+                el.classList.remove("recall-blur");
+                el.classList.add("recall-revealed");
+                if (btn) btn.innerHTML = "<span>🙈 Tutup</span>";
+            } else {
+                el.classList.add("recall-blur");
+                el.classList.remove("recall-revealed");
+                if (btn) btn.innerHTML = "<span>👁️ Intip</span>";
+            }
+        };
+
+        window.copyFullSummary = function() {
+            var d = currentData;
+            if (!d) return;
+
+            var medsText = (d.medications || []).map(function(m) {
+                return "- " + m.name + " (" + m.drugClass + "): Dewasa: " + m.adultDoseText + " | Anak: " + m.pediatricDoseText + " | " + m.routeFreqMax;
+            }).join("\n");
+
+            var ddxText = (d.differentialDiagnosis || []).map(function(x) {
+                return "- " + x.disease + ": Pembeda kunci: " + x.keyDifferentiators + " (" + x.diagnosticTests + ")";
+            }).join("\n");
+
+            var summary = "MEDNOTE PRO AI — RINGKASAN MATERI KEDOKTERAN\n" +
+                "=========================================================\n" +
+                "PENYAKIT: " + d.diseaseName + " (" + d.synonyms + ")\n" +
+                "ICD-10: " + d.icd10 + " | Bidang: " + d.specialty + "\n" +
+                "Referensi: " + d.guidelineRef + "\n\n" +
+                "1. DEFINISI\n" + d.definition + "\n\n" +
+                "2. ETIMOLOGI & ETIOLOGI\n" +
+                "Etimologi: " + d.etymology + "\n" +
+                "Etiologi: " + d.etiologySummary + "\n" +
+                (d.etiologyPoints || []).map(function(p) { return "• " + p; }).join("\n") + "\n\n" +
+                "3. FAKTOR RISIKO\n" +
+                "Modifiable: " + (d.riskFactorsModifiable || []).join("; ") + "\n" +
+                "Non-Modifiable: " + (d.riskFactorsNonModifiable || []).join("; ") + "\n\n" +
+                "4. PATOFISIOLOGI & PATOGENESIS\n" +
+                d.pathophysiologyOverview + "\n" +
+                (d.pathogenesisSteps || []).map(function(s, i) { return (i + 1) + ". " + s.stepTitle + ": " + s.description; }).join("\n") + "\n\n" +
+                "5. DIAGNOSIS BANDING\n" + ddxText + "\n\n" +
+                "6. TATALAKSANA & REGIMEN OBAT\n" +
+                "Non-Farmakologi:\n" + (d.nonPharmacological || []).map(function(n) { return "• " + n; }).join("\n") + "\n\n" +
+                "Farmakologi & Dosis:\n" + medsText + "\n" +
+                "=========================================================";
+
+            window.copyTextSafe(summary, "Seluruh ringkasan 6 pilar berhasil disalin!");
+        };
+
+        window.copyTextSafe = function(text, successMsg) {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                window.showToast(successMsg, "success");
+            } catch (e) {
+                window.showToast("Gagal menyalin teks.", "error");
+            } finally {
+                document.body.removeChild(ta);
+            }
+        };
+
+        window.loadHistory = function() {
+            try {
+                var raw = safeStorage.getItem(HISTORY_STORAGE_KEY);
+                historyList = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                historyList = [];
+            }
+            window.renderHistory();
+        };
+
+        window.saveToHistory = function(item) {
+            historyList = historyList.filter(function(h) { return h.diseaseName.toLowerCase() !== item.diseaseName.toLowerCase(); });
+            historyList.unshift(item);
+            if (historyList.length > 20) historyList = historyList.slice(0, 20);
+            try {
+                safeStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyList));
+            } catch (e) {}
+            window.renderHistory();
+        };
+
+        window.loadHistoryItem = function(idx) {
+            var item = historyList[idx];
+            if (!item) return;
+            currentData = item;
+            document.getElementById("disease-query").value = item.diseaseName;
+            document.getElementById("clear-query-btn").classList.remove("hidden");
+            document.getElementById("loading-panel").classList.add("hidden");
+            document.getElementById("error-panel").classList.add("hidden");
+            document.getElementById("content-area").classList.remove("hidden");
+            window.renderDiseaseData(item);
+            var drawer = document.getElementById("mobile-sidebar-drawer");
+            if (drawer) drawer.style.display = "none";
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+
+        window.deleteHistoryItem = function(e, idx) {
+            if (e) e.stopPropagation();
+            historyList.splice(idx, 1);
+            try { safeStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyList)); } catch (err) {}
+            window.renderHistory();
+        };
+
+        window.clearHistory = function() {
+            historyList = [];
+            safeStorage.removeItem(HISTORY_STORAGE_KEY);
+            window.renderHistory();
+            window.showToast("Riwayat pencarian dihapus.", "info");
+        };
+
+        window.renderHistory = function() {
+            var dList = document.getElementById("history-list-desktop");
+            var mList = document.getElementById("history-list-mobile");
+            var empty = document.getElementById("history-empty-desktop");
+            var clearBtn = document.getElementById("clear-history-btn");
+
+            if (historyList.length === 0) {
+                if (dList) dList.innerHTML = "";
+                if (mList) mList.innerHTML = '<p class="text-xs text-slate-400">Belum ada riwayat.</p>';
+                if (empty) empty.classList.remove("hidden");
+                if (clearBtn) clearBtn.classList.add("hidden");
+                return;
+            }
+
+            if (empty) empty.classList.add("hidden");
+            if (clearBtn) clearBtn.classList.remove("hidden");
+
+            var html = historyList.map(function(h, i) {
+                return '<div onclick="window.loadHistoryItem(' + i + ')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-teal-50/60 border border-slate-100 hover:border-teal-300 cursor-pointer transition flex items-center justify-between gap-2 group">' +
+                    '<div class="min-w-0">' +
+                        '<p class="font-semibold text-xs text-slate-800 group-hover:text-clin-900 truncate">' + window.escapeHTML(h.diseaseName) + '</p>' +
+                        '<span class="text-[10px] font-mono text-slate-400">' + window.escapeHTML(h.icd10 || "") + '</span>' +
+                    '</div>' +
+                    '<button type="button" onclick="window.deleteHistoryItem(event, ' + i + ')" class="text-slate-400 hover:text-rose-600 p-1 cursor-pointer" title="Hapus">✕</button>' +
+                '</div>';
+            }).join("");
+
+            if (dList) dList.innerHTML = html;
+            if (mList) mList.innerHTML = html;
+        };
+
+        window.toggleMobileSidebar = function() {
+            var drawer = document.getElementById("mobile-sidebar-drawer");
+            if (!drawer) return;
+            drawer.style.display = (drawer.style.display === "flex") ? "none" : "flex";
+        };
+
+        window.showToast = function(msg, type) {
+            type = type || "info";
+            var container = document.getElementById("toast-container");
+            if (!container) return;
+            var toast = document.createElement("div");
+            var colors = {
+                success: "bg-clin-900 text-white border-teal-400",
+                error: "bg-rose-900 text-white border-rose-400",
+                info: "bg-slate-900 text-white border-amber-400"
+            };
+            toast.className = "pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border-l-4 text-xs font-semibold transition-all " + (colors[type] || colors.info);
+            toast.textContent = msg;
+            container.appendChild(toast);
+            setTimeout(function() {
+                if (toast.parentNode) toast.parentNode.removeChild(toast);
+            }, 3000);
+        };
+
+        window.escapeHTML = function(str) {
+            if (!str) return "";
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        };
+
+        window.escapeAttr = function(str) {
+            if (!str) return "";
+            return String(str).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        };
+
+        // =========================================================================
+        // 12. INISIALISASI SAAT DOM SIAP
+        // =========================================================================
+        document.addEventListener("DOMContentLoaded", function() {
+            var input = document.getElementById("disease-query");
+            var clearBtn = document.getElementById("clear-query-btn");
+            if (input && clearBtn) {
+                input.addEventListener("input", function() {
+                    clearBtn.classList.toggle("hidden", input.value.trim().length === 0);
+                });
+            }
+
+            window.updateApiKeyStatusBadge();
+            window.renderQuickCases();
+            window.loadHistory();
+            window.renderDiseaseData(currentData);
+            window.calculatePediatricDose();
+        });
+    </script>
+</body>
+</html>
